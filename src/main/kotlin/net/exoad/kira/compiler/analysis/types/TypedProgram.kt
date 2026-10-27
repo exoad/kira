@@ -25,6 +25,9 @@ class TypedProgram(
 
     val diagnostics: MutableList<TypeDiagnostic> = mutableListOf()
 
+    /** Every local filled right after its declaration that WithFillPass found, told or not. */
+    internal val withSites: MutableList<net.exoad.kira.compiler.analysis.types.rules.WithSite> = mutableListOf()
+
     /** The builtin names and their magic classes (set by phase A). */
     var builtins: Builtins = Builtins(emptyList())
 

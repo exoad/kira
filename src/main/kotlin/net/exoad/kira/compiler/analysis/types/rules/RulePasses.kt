@@ -28,5 +28,6 @@ object RulePasses {
         GenericBoundsPass(),
         NamingPass(),
         WithFoldPass(),
+        WithFillPass(),
     )
 }

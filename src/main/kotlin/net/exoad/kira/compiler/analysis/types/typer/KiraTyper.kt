@@ -32,6 +32,8 @@ data class TyperOptions(
     val withFold: Boolean = false,
     /** The target being built ("py", "cpp"): `@_only` drops what it does not build (rules.only). Null keeps every declaration. */
     val target: String? = null,
+    /** The target lowers `with` (py), so a hint that suggests it can be given. */
+    val lowersWith: Boolean = false,
 )
 
 /** Phase C: types every body. W2.1 sets [KiraTyper.bodyTyper]. */
