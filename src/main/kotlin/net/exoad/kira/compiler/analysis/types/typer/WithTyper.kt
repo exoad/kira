@@ -131,8 +131,8 @@ internal class WithTyper(private val c: PhaseC) {
         val why = when {
             t is KType.Scalar || t == KType.Str -> value
             n == null || cls == null -> "${t.display()} is not a class"
-            magic && !cls.isMutableType -> value
-            cls.kind == ClassKind.OPAQUE || (!magic && cls.foreign != null) -> "${t.display()} is made by the host, which owns its fields"
+            cls.kind == ClassKind.MAGIC && !cls.isMutableType -> "${t.display()} is a stdlib magic type that is not Mutable, so there is no value to build in place"
+            (cls.kind == ClassKind.OPAQUE || cls.foreign != null) && !cls.isMutableType -> "${t.display()} is made by the host and is not Mutable, so it owns its fields"
             else -> null
         }
         if (n == null || cls == null || why != null) {
