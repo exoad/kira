@@ -121,6 +121,10 @@ object ExternIntrinsic : CompilerIntrinsic(
             )
         }
         val mode = compilationUnit.options.target
+        // An `@_only` that leaves this target out drops the declaration here, so its py-only or cpp-only arguments are not checked.
+        if (OnlyIntrinsic.dropsOn(context, target, (scope as? SymbolScope.Class)?.name, mode)) {
+            return NoExpr
+        }
         // A method of an @_opaque class takes the marker for py (D70), so under none too, as the language server runs.
         val opaqueMethod = (mode == CompilerTarget.PY || mode == CompilerTarget.NONE) &&
             scope is SymbolScope.Class && isMarked(context, scope.name, OpaqueIntrinsic.name)

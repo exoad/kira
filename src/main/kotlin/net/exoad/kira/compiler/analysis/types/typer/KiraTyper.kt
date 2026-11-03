@@ -30,6 +30,8 @@ data class TyperOptions(
     val headerOnly: List<String> = emptyList(),
     val namespaces: Map<String, String> = emptyMap(),
     val withFold: Boolean = false,
+    /** The target being built ("py", "cpp"): `@_only` drops what it does not build (rules.only). Null keeps every declaration. */
+    val target: String? = null,
 )
 
 /** Phase C: types every body. W2.1 sets [KiraTyper.bodyTyper]. */
@@ -84,6 +86,9 @@ object KiraTyper {
         }
         guard(program, "body typing") {
             bodyTyper.type(program)
+        }
+        guard(program, "only targets") {
+            OnlyTargets(program).run()
         }
         guard(program, "changing functions") {
             ChangingFunctions(program).run()
