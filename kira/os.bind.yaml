@@ -41,6 +41,7 @@ UdpSocket.close:     { cpp: { expr: "{self}->close()", includes: ["kira/os.hxx"]
 
 # --- TcpListener -----------------------------------------------------------
 TcpListener.listen:    { cpp: { expr: "{self}->listen({0})", includes: ["kira/os.hxx"] }, py: { expr: "{self}.listen({0})" } }
+TcpListener.listenOn:  { cpp: { unsupported: "listenOn is py only for now" }, py: { expr: "{self}.listenOn({0}, {1})" } }
 TcpListener.localPort: { cpp: { expr: "{self}->localPort()", includes: ["kira/os.hxx"] }, py: { expr: "{self}.localPort()" } }
 TcpListener.accept:    { cpp: { expr: "{self}->accept()", includes: ["kira/os.hxx"] }, py: { expr: "{self}.accept()" } }
 TcpListener.handle:    { cpp: { expr: "{self}->handle()", includes: ["kira/os.hxx"] }, py: { expr: "{self}.handle()" } }

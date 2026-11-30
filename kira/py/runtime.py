@@ -1491,6 +1491,12 @@ class _k_TcpListener:
         self.s = _k_bound(_k_socket.SOCK_STREAM, port, "", _k_listening)
         return self.s is not None
 
+    def listenOn(self, host, port):
+        _k_osok()
+        self.close()
+        self.s = _k_bound(_k_socket.SOCK_STREAM, port, host, _k_listening)
+        return self.s is not None
+
     def localPort(self):
         return _k_localport(self.s, "listening")
 

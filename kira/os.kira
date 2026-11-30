@@ -58,6 +58,8 @@ pub @_magic UdpSocket: Mutable<Any> {
 pub @_magic TcpListener: Mutable<Any> {
     // Listens on every interface; port 0 takes a free one (see localPort).
     pub @_mutates listen: (port: Int32) Bool
+    // As listen, on one numeric IPv4 address only ("127.0.0.1" for this machine alone); py only for now.
+    pub @_mutates listenOn: (host: Str, port: Int32) Bool
     pub localPort: () Int32
     // The next waiting connection, blocking for reads and writes, or none.
     pub accept: () Maybe<TcpStream>
