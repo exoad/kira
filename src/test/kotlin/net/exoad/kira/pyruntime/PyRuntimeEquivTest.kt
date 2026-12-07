@@ -237,14 +237,14 @@ class PyRuntimeEquivTest {
         val code = """
             import sys
             sys.dont_write_bytecode = True
-            sys.path.insert(0, ${"\"" + dir.absolutePath.replace('\\', '/') + "\""})
+            sys.path.insert(0, ${"'" + dir.absolutePath.replace('\\', '/') + "'"})
             import rt_equiv
             class Rt:
-                ns = {"_k_Datagram": 1, "_k_Mutex": 1}
+                ns = {'_k_Datagram': 1, '_k_Mutex': 1}
             class Case:
                 def __init__(self, *needs): self.needs = needs
             rts = [Rt(), Rt()]
-            for need in ("_k_Datagram._k_set", "_k_Mutex._k_set", "_k_mapset", "_k_hex", "_k_Datagram._k_other"):
+            for need in ('_k_Datagram._k_set', '_k_Mutex._k_set', '_k_mapset', '_k_hex', '_k_Datagram._k_other'):
                 print(need, rt_equiv.dead_skip(rts, Case(need)))
         """.trimIndent()
         val run = PyTestSupport.run(listOf(PyTestSupport.python!!, "-c", code), PyTestSupport.repoRoot)
