@@ -29,195 +29,37 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.time.measureTimedValue
 
-private const val TARGET_CHOICES = "c, cpp, js, py, none"
-
-private fun targetFromName(target: String): GeneratedProvider.OutputTarget? {
-    return when (target.lowercase()) {
-        "c", "native" -> GeneratedProvider.OutputTarget.C
-        "cpp", "c++" -> GeneratedProvider.OutputTarget.CPP
-        "js", "javascript" -> GeneratedProvider.OutputTarget.JS
-        "py", "python" -> GeneratedProvider.OutputTarget.PY
-        "none" -> GeneratedProvider.OutputTarget.NONE
-        else -> null
-    }
-}
-
-/** A `--target` this compiler does not know is a usage error: say so and exit 1, with no stack trace. */
-private fun unknownTarget(target: String): Nothing {
-    Diagnostics.Logging.warn("Kira", "Unknown target '$target' (expected $TARGET_CHOICES)")
-    kotlin.system.exitProcess(1)
-}
-
-private fun applyTargetOverride(target: String) {
-    GeneratedProvider.outputMode = targetFromName(target) ?: unknownTarget(target)
-}
-
 fun main(args: Array<String>) {
-    // `kira --fix-decl-equals <file.kira>...` rewrites each `x: T = v` to `x: T { v }` (and `x: T = T { .. }` to `x: T { .. }`) in place.
-    if (args.firstOrNull() == "--fix-decl-equals") {
-        for (f in args.drop(1)) {
-            // A file the parser refuses for another reason is named and left as it was.
-            val n = try { net.exoad.kira.compiler.fix.DeclEqualsFix.rewriteFile(File(f)).toString() } catch (e: Throwable) { "refused (${e.message?.lineSequence()?.firstOrNull()})" }
-            println("$f: $n")
+    when (args.firstOrNull()) {
+        "--fix-decl-equals" -> {
+            runDeclEqualsFix(args.drop(1))
+            return
         }
-        return
-    }
-    // `kira --fix-for <file.kira>...` rewrites each `for NAME: TYPE in EXPR {` to `while NAME: TYPE in EXPR {`, and a head over `a.until(b)` or `xs.indices()` to `a..<b` or `0..<xs.size()`, in place, and names any it left alone.
-    if (args.firstOrNull() == "--fix-for") {
-        for (f in args.drop(1)) {
-            try {
-                val r = net.exoad.kira.compiler.fix.ForFix.rewriteFile(File(f))
-                println("$f: fixed ${r.fixed}, left ${r.skipped.size}")
-                r.skipped.forEach { println("  left: $it") }
-            } catch (e: Throwable) {
-                println("$f: refused (${e.message?.lineSequence()?.firstOrNull()})")
-            }
+        "--fix-for" -> {
+            runForFix(args.drop(1))
+            return
         }
-        return
-    }
-    // `kira --fix-semicolons <file.kira>...` drops each statement-ending `;` in place (a `;` in a string or a comment is never touched).
-    if (args.firstOrNull() == "--fix-semicolons") {
-        for (f in args.drop(1)) {
-            val (r, why) = net.exoad.kira.compiler.fix.SemicolonFix.rewriteFile(File(f))
-            if (r == null) {
-                println("$f: $why")
-                continue
-            }
-            println("$f: dropped ${r.dropped}, left ${r.left.size}")
-            r.left.forEach { println("  left: $it") }
+        "--fix-semicolons" -> {
+            runSemicolonFix(args.drop(1))
+            return
         }
-        return
-    }
-    // `kira --fix-with [--dry-run] [--at-declaration] <file.kira or directory>...` folds each run of statements on one Mutable value
-    // (a class of the project, or a stdlib List, Map, Set, Json...) into `x with { ... }`; `--at-declaration` puts a run right under the
-    // declaration of `x` onto it, `x: T { v } with { ... }`. It lists every run it leaves with why.
-    if (args.firstOrNull() == "--fix-with") {
-        val flags = setOf("--dry-run", "--at-declaration")
-        val dry = "--dry-run" in args
-        val files = args.drop(1).filter { it !in flags }.map { File(it) }
-            .flatMap { if (it.isDirectory) it.walkTopDown().filter { f -> f.isFile && f.extension == "kira" }.sorted().toList() else listOf(it) }
-            .filter { it.name != "project.kira" } // a project's own file is no module
-        var folded = 0
-        var stdlib = 0
-        var declared = 0
-        var joined = 0
-        var statements = 0
-        var changed = 0
-        val reasons = java.util.TreeMap<String, IntArray>()
-        val types = java.util.TreeMap<String, Int>()
-        for ((f, o) in net.exoad.kira.compiler.fix.WithFix.foldFiles(files, "--at-declaration" in args)) {
-            if (o.refused != null) {
-                println("$f: ${o.refused}")
-                continue
-            }
-            if (!dry && (o.folded != 0 || o.joined != 0)) net.exoad.kira.compiler.fix.ForFix.writeFile(f, o.text!!)
-            if (o.folded != 0 || o.joined != 0) changed++
-            folded += o.folded
-            stdlib += o.stdlib
-            declared += o.declared
-            joined += o.joined
-            statements += o.statements
-            o.types.forEach { (t, n) -> types.merge(t, n, Int::plus) }
-            println("$f: ${if (dry) "would fold" else "folded"} ${o.folded}${if (o.joined != 0) ", joined ${o.joined}" else ""}${if (o.left.isNotEmpty()) ", left ${o.left.size}" else ""}")
-            for (l in o.left) {
-                println("  ${f.name}:${l.line}: left ${l.statements} on `${l.receiver}`: ${l.why}")
-                reasons.getOrPut(l.why) { IntArray(2) }.let { it[0]++; it[1] += l.statements }
-            }
+        "--fix-with" -> {
+            runFixWith(args.drop(1))
+            return
         }
-        println(
-            "${if (dry) "would fold" else "folded"} $folded runs ($statements statements) in $changed files: $stdlib on a stdlib value, " +
-                "${folded - stdlib} on a class; $declared onto a declaration, $joined blocks joined to theirs",
-        )
-        if (types.isNotEmpty()) println("by receiver type: " + types.entries.joinToString(", ") { "${it.key} ${it.value}" })
-        for ((why, n) in reasons) println("left ${n[0]} runs (${n[1]} statements): $why")
-        return
-    }
-    // `kira --fix-counters [--dry-run] <file.kira or directory>...` rewrites each hand-written counter whose loop means the same over a range
-    // (`i: Mutable<T> { a }` then `while i < n { ... i += 1 }` to `while i: T in a..<n { ... }`), and lists every counter loop it leaves with why.
-    if (args.firstOrNull() == "--fix-counters") {
-        val dry = "--dry-run" in args
-        val files = args.drop(1).filter { it != "--dry-run" }.map { File(it) }
-            .flatMap { if (it.isDirectory) it.walkTopDown().filter { f -> f.isFile && f.extension == "kira" }.sorted().toList() else listOf(it) }
-            .filter { it.name != "project.kira" } // a project's own file is no module
-        var fixed = 0
-        var refused = 0
-        val reasons = java.util.TreeMap<String, Int>()
-        for ((f, o) in net.exoad.kira.compiler.fix.CounterFix.fixFiles(files)) {
-            if (o.refused != null) {
-                refused++
-                println("$f: refused: ${o.refused}")
-            } else {
-                if (!dry && o.fixed != 0) net.exoad.kira.compiler.fix.ForFix.writeFile(f, o.text!!)
-                fixed += o.fixed
-                if (o.fixed != 0 || o.left.isNotEmpty()) println("$f: ${if (dry) "would fix" else "fixed"} ${o.fixed}, left ${o.left.size}")
-            }
-            o.left.forEach {
-                println("  left: $it")
-                reasons.merge(it.reason.code, 1, Int::plus)
-            }
+        "--fix-counters" -> {
+            runFixCounters(args.drop(1))
+            return
         }
-        println("counters: ${if (dry) "would fix" else "fixed"} $fixed, left ${reasons.values.sum()}, in ${files.size} files ($refused refused)")
-        reasons.forEach { (code, n) -> println("  left [$code]: $n") }
-        return
+        else -> {}
     }
-    // Minimal CLI: `kira --target js|c|cpp|py|none` overrides project.kira's
-    // target; `--readable` emits pretty (non-minified) C/JS output;
-    // `--out <dir>` says where the output goes (for cpp and py: every generated
-    // file under <dir>); `--check` (cpp and py) regenerates in memory and
-    // exits 1 naming every file on disk that differs or is missing (and, for
-    // cpp, is stale). The compiler is otherwise cwd-driven.
-    var targetOverride: String? = null
-    var readableOverride = false
-    var checkMode = false
-    var outDir: String? = null
-    val requestedDumps = mutableListOf<DumpFlag>()
-    var i = 0
-    while (i < args.size) {
-        when (args[i]) {
-            "--target", "-t" -> {
-                if (i + 1 >= args.size) {
-                    Diagnostics.panic("--target requires a value ($TARGET_CHOICES)")
-                }
-                targetOverride = args[i + 1].lowercase()
-                if (targetFromName(targetOverride!!) == null) {
-                    unknownTarget(targetOverride!!)
-                }
-                i += 2
-            }
-            "--readable" -> {
-                readableOverride = true
-                i += 1
-            }
-            "--check" -> {
-                checkMode = true
-                i += 1
-            }
-            "--out", "-o" -> {
-                if (i + 1 >= args.size) {
-                    Diagnostics.panic("--out requires a directory")
-                }
-                outDir = args[i + 1]
-                i += 2
-            }
-            "--help", "-h" -> {
-                println("Usage: kira [--target c|cpp|js|py|none] [--out <dir>] [--check] [--readable] ${Dumps.all.joinToString(" ") { "[${it.flag}]" }}")
-                println("  --out <dir>  where generated files go (cpp: everything under <dir> in the tree layout, runtime and")
-                println("               kira.gen.manifest included; py: each x_kira.py at its path under <dir>; c/js: the")
-                println("               directory of out.kira.*)")
-                println("  --check      cpp and py: regenerate in memory, name each file on disk that differs, is missing or")
-                println("               (cpp) is stale, exit 1 on drift")
-                Dumps.helpLines().forEach { println(it) }
-                kotlin.system.exitProcess(0)
-            }
-            else -> {
-                val dump = Dumps.named(args[i]) ?: Diagnostics.panic("Unknown argument '${args[i]}' (try --help)")
-                if (dump !in requestedDumps) {
-                    requestedDumps.add(dump)
-                }
-                i += 1
-            }
-        }
-    }
+    val options = parseCliOptions(args)
+    val targetOverride = options.targetOverride
+    val readableOverride = options.readable
+    val checkMode = options.check
+    val outDir = options.outDir
+    val requestedDumps = options.dumps
+
     val result = measureTimedValue {
         val projectRoot: Path = Paths.get(".").toAbsolutePath().normalize()
         var project: Project? = null
@@ -238,15 +80,13 @@ fun main(args: Array<String>) {
 
                 targetFromName(project.target)?.let { GeneratedProvider.outputMode = it }
                 // A --target flag beats the project's target.
-                if (targetOverride != null) {
-                    applyTargetOverride(targetOverride!!)
-                }
+                targetOverride?.let { applyTargetOverride(it) }
             } catch (e: Exception) {
                 Diagnostics.panic("Failed to load project config from $projectFile: ${e.message}")
             }
         } else if (targetOverride != null) {
             // No project file: the flag is the only target source.
-            applyTargetOverride(targetOverride!!)
+            applyTargetOverride(targetOverride)
         }
         if (checkMode && GeneratedProvider.outputMode != GeneratedProvider.OutputTarget.CPP &&
             GeneratedProvider.outputMode != GeneratedProvider.OutputTarget.PY
@@ -329,7 +169,7 @@ fun main(args: Array<String>) {
                             )
                         }: $tk"
                     })
-                    dumpFile!!.appendText(dumpSB.toString())
+                    dumpFile?.appendText(dumpSB.toString())
                     dumpSB.clear() // save on memory (so not everything is in dumpSB): problematic for large projects
                 }
                 diagnosedOrExit { KiraParser.parse(srcContext) }
@@ -340,7 +180,7 @@ fun main(args: Array<String>) {
                 dumpSB.appendLine("    ############### AST XML '$sourceFile' ###############")
                 dumpSB.appendLine(
                     XMLASTVisitorKira.build(srcContext.ast).split("\n").joinToString("\n") { "    $it" })
-                dumpFile!!.appendText(dumpSB.toString())
+                dumpFile?.appendText(dumpSB.toString())
                 dumpSB.clear()
                 dumpSB.appendLine("    ############### AST -> SRC MAP '$sourceFile' ###############")
                 dumpSB.appendLine("\tTotal Sources: ${compilationUnit.getSourcesLength()}")
@@ -349,7 +189,7 @@ fun main(args: Array<String>) {
                         dumpSB.appendLine("        ${element.value.lineNumber}, ${element.value.column} : ${element.key}")
                     }
                 }
-                dumpFile.appendText(dumpSB.toString())
+                dumpFile?.appendText(dumpSB.toString())
                 dumpSB.clear()
             }
         }
@@ -419,9 +259,9 @@ fun main(args: Array<String>) {
                 }
             }
             dumpSB.appendLine("----------- End Dump File -----------")
-            dumpFile!!.appendText(dumpSB.toString())
+            dumpFile?.appendText(dumpSB.toString())
             dumpSB.clear()
-            Diagnostics.Logging.info("Kira", "Dumped processed symbols to ${dumpFile.path}.")
+            Diagnostics.Logging.info("Kira", "Dumped processed symbols to ${dumpFile?.path}.")
         }
 
         // Backend emit only after a clean semantic pass.
