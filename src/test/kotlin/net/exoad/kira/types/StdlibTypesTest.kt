@@ -2,7 +2,7 @@ package net.exoad.kira.types
 
 import net.exoad.kira.compiler.analysis.types.KType
 import net.exoad.kira.compiler.analysis.types.Prim
-import net.exoad.kira.compiler.analysis.dump.TypedModelDumper
+import net.exoad.kira.compiler.dump.TypedModelDumper
 import net.exoad.kira.compiler.analysis.types.display
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals

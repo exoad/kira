@@ -1,7 +1,7 @@
 package net.exoad.kira.types.body
 
 import net.exoad.kira.compiler.analysis.types.Severity
-import net.exoad.kira.compiler.analysis.dump.TypedModelDumper
+import net.exoad.kira.compiler.dump.TypedModelDumper
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.types.TyperTestSupport
 import java.io.File

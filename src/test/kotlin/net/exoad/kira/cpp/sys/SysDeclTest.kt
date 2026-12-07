@@ -1,7 +1,7 @@
 package net.exoad.kira.cpp.sys
 
 import net.exoad.kira.TestCompileSupport
-import net.exoad.kira.compiler.analysis.dump.TypedModelDumper
+import net.exoad.kira.compiler.dump.TypedModelDumper
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.ClassDecl
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.Decl
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.FunctionDecl

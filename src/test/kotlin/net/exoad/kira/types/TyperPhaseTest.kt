@@ -20,7 +20,7 @@ import net.exoad.kira.compiler.analysis.types.typer.RulePass
 import net.exoad.kira.compiler.analysis.types.Severity
 import net.exoad.kira.compiler.analysis.types.TraitSymbol
 import net.exoad.kira.compiler.analysis.types.TypeArg
-import net.exoad.kira.compiler.analysis.dump.TypedModelDumper
+import net.exoad.kira.compiler.dump.TypedModelDumper
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.compiler.analysis.types.typer.TyperOptions

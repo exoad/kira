@@ -1,4 +1,4 @@
-package net.exoad.kira.compiler.analysis.dump
+package net.exoad.kira.compiler.dump
 
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.KiraASTVisitor
