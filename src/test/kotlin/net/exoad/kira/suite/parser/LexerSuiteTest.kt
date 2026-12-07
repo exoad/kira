@@ -248,9 +248,8 @@ class LexerSuiteTest {
             ),
             tokens.map { it.type }
         )
-        // The modulo token currently carries a '.' as its diagnostic content;
-        // only its type is load-bearing.
         assertEquals(Token.Type.OP_MOD, tokens[9].type)
+        assertEquals("%", tokens[9].content)
     }
 
     @Test

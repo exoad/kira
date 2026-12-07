@@ -303,526 +303,211 @@ class KiraLexer(
         while (peek() != Symbols.NULL.rep) {
             skipWhitespace()
             if (peek() == Symbols.NULL.rep) {
-                expectNoOpenHole()
-                return Token.Symbol(Token.Type.S_EOF, Symbols.NULL, pointer, SourcePosition(lineNumber, column))
+                break
             }
             val char = peek()
-            val start = pointer
-
-            /**
-             * A version of [peek] but for the local context. [k] is a relative offset
-             */
-            fun localPeek(k: Int): Char {
-                val index = k + start
-                return when (index < context.content.length) {
-                    true -> context.content[index]
-                    else -> Diagnostics.panic(
-                        "KiraLexer::nextToken::localPeek",
-                        "Read pointer went out of content bounds ${context.content.length}",
-                        context = context
-                    )
-                }
-            }
-
-            val startLoc = SourcePosition(lineNumber, column)
-            if (char.isLetter()) {  // identifiers and keywords usually have the same stuffs
-                val identifier = lexIdentifier()
-                val keywordTokenType = Keywords.reserved[identifier.content]
-                if (keywordTokenType != null) {
-                    return Token.Raw(
-                        keywordTokenType,
-                        identifier.content,
-                        identifier.pointerPosition,
-                        identifier.canonicalLocation
-                    )
-                }
-                // defensive fallback for keywords that may not be present due to build ordering or map issues
-                when (identifier.content) {
-                    "try" -> return Token.Raw(
-                        Token.Type.K_TRY,
-                        identifier.content,
-                        identifier.pointerPosition,
-                        identifier.canonicalLocation
-                    )
-
-                    "throw" -> return Token.Raw(
-                        Token.Type.K_THROW,
-                        identifier.content,
-                        identifier.pointerPosition,
-                        identifier.canonicalLocation
-                    )
-
-                    "on" -> return Token.Raw(
-                        Token.Type.K_ON,
-                        identifier.content,
-                        identifier.pointerPosition,
-                        identifier.canonicalLocation
-                    )
-
-                    else -> return identifier
-                }
-            }
-            if (char.isDigit()) {
-                return lexNumberLiteral()
-            }
-            if (char == Symbols.DOUBLE_QUOTE.rep) {
-                return lexStringLiteral()
-            }
-            if (char == '\'') {
-                return lexCharLiteral()
-            }
-            advancePointer()
-            if (char == Symbols.AT.rep) {
-                if (!localPeek(1).isLetter() && localPeek(1) != Symbols.UNDERSCORE.rep) {
-                    Diagnostics.panic(
-                        "KiraLexer::nextToken",
-                        "Expected identifier after '@' for intrinsic marking.",
-                        location = startLoc,
-                        context = context
-                    )
-                }
-                // consume the character already advanced (the '@' was consumed by advancePointer above)
-                // now lex the following identifier characters (letters, digits, underscores)
-                val identStart = pointer
-                val identStartLoc = SourcePosition(lineNumber, column)
-                while (localPeek(pointer - start).isLetterOrDigit() || localPeek(pointer - start) == Symbols.UNDERSCORE.rep) {
-                    advancePointer()
-                }
-                val content = context.content.substring(identStart, pointer)
-                return Token.Raw(Token.Type.INTRINSIC_IDENTIFIER, content, identStart, identStartLoc)
-            }
-            // i want to say this when statement looks great, but like man covering conditional, is just pure hell to my eyes to look at.
-            //
-            // but aye it is straightforward. there is no real need to modularize it further
-            //
-            // it could be troublesome especially when we need to distinguish multiple occurring characters apart from other ones
-            //
-            // by this mean i mean like distinguishing the closing angle brackets of something like:
-            //
-            //          Array<Array<Array<Array<Int32>>>>
-            //
-            // the last 4 '>' with a naive lexer would be easily mismarked as just either bitwise ushr or just 2 shr or 4 grt. its just a pain
-            // sometimes to cover and coalesce these lexical tokens together (I JUST WISH WE HAD MORE KEYS TO WORK WITH, no i dont lol)
-            return when (char) {
-                // we only allow intrinsics to start with this character, so we parse regularly
-
-                Symbols.OPEN_ANGLE.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_CMP_LEQ,
-                                arrayOf(Symbols.OPEN_ANGLE, Symbols.EQUALS),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        Symbols.OPEN_ANGLE.rep -> {
-                            advancePointer()
-                            when (localPeek(2)) {
-                                Symbols.EQUALS.rep -> {
-                                    advancePointer()
-                                    Token.LinkedSymbols(
-                                        Token.Type.OP_ASSIGN_BIT_SHL,
-                                        arrayOf(Symbols.OPEN_ANGLE, Symbols.OPEN_ANGLE, Symbols.EQUALS),
-                                        start,
-                                        startLoc
-                                    )
-                                }
-
-                                else -> Token.LinkedSymbols(
-                                    Token.Type.OP_BIT_SHL,
-                                    arrayOf(Symbols.OPEN_ANGLE, Symbols.OPEN_ANGLE),
-                                    start,
-                                    startLoc
-                                )
-                            }
-                        }
-
-                        else -> Token.Symbol(
-                            Token.Type.S_OPEN_ANGLE,
-                            Symbols.OPEN_ANGLE,
-                            start,
-                            startLoc
-                        )
-                    }
-
-                Symbols.CLOSE_ANGLE.rep -> Token.Symbol(
-                    Token.Type.S_CLOSE_ANGLE,
-                    Symbols.CLOSE_ANGLE,
-                    start,
-                    startLoc
-                )
-
-                Symbols.HASH_MARK.rep -> Token.Symbol(
-                    Token.Type.OP_HASH_MARK,
-                    Symbols.HASH_MARK,
-                    start,
-                    startLoc
-                )
-
-                Symbols.COLON.rep ->
-                    when (localPeek(1)) {
-                        Symbols.COLON.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_SCOPE,
-                                arrayOf(Symbols.COLON, Symbols.COLON),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(
-                            Token.Type.S_COLON,
-                            Symbols.COLON,
-                            start,
-                            startLoc
-                        )
-                    }
-
-                Symbols.QUESTION_MARK.rep -> Token.Symbol(
-                    Token.Type.S_QUESTION_MARK,
-                    Symbols.QUESTION_MARK,
-                    start,
-                    startLoc
-                )
-
-                Symbols.UNDERSCORE.rep -> Token.Symbol(
-                    Token.Type.S_UNDERSCORE,
-                    Symbols.UNDERSCORE,
-                    start,
-                    startLoc
-                )
-
-                Symbols.EXCLAMATION.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_CMP_NEQ,
-                                arrayOf(Symbols.EXCLAMATION, Symbols.EQUALS),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(Token.Type.S_BANG, Symbols.EXCLAMATION, start, startLoc)
-                    }
-
-                Symbols.PLUS.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_ADD, arrayOf(
-                                    Symbols.PLUS,
-                                    Symbols.EQUALS
-                                ), start, startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(Token.Type.OP_ADD, Symbols.PLUS, start, startLoc)
-                    }
-
-                Symbols.HYPHEN.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_SUB, arrayOf(
-                                    Symbols.HYPHEN,
-                                    Symbols.EQUALS
-                                ), start, startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(Token.Type.OP_SUB, Symbols.HYPHEN, start, startLoc)
-                    }
-
-                Symbols.ASTERISK.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_MUL, arrayOf(
-                                    Symbols.ASTERISK,
-                                    Symbols.EQUALS
-                                ), start, startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(Token.Type.OP_MUL, Symbols.ASTERISK, start, startLoc)
-                    }
-
-                Symbols.SLASH.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_DIV, arrayOf(
-                                    Symbols.SLASH,
-                                    Symbols.EQUALS
-                                ), start, startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(Token.Type.OP_DIV, Symbols.SLASH, start, startLoc)
-                    }
-
-                Symbols.PERCENT.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_MOD, arrayOf(
-                                    Symbols.PERCENT,
-                                    Symbols.EQUALS
-                                ), start, startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(Token.Type.OP_MOD, Symbols.PERIOD, start, startLoc)
-                    }
-
-                Symbols.OPEN_BRACE.rep -> {
-                    // Inside a `${ }` hole a `{` deepens the hole (a block or a
-                    // `T { }` construction), so its `}` is not the hole's end.
-                    if (holeDepths.isNotEmpty()) {
-                        holeDepths[holeDepths.lastIndex] = holeDepths.last() + 1
-                    }
-                    braceDepth++
-                    Token.Symbol(
-                        Token.Type.S_OPEN_BRACE,
-                        Symbols.OPEN_BRACE,
-                        start,
-                        startLoc
-                    )
-                }
-
-                Symbols.PERIOD.rep ->
-                    when (localPeek(1)) {
-                        Symbols.PERIOD.rep -> if (localPeek(2) == Symbols.OPEN_ANGLE.rep) {
-                            // `a..<b`: a range that leaves b out.
-                            advancePointer()
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_RANGE_OPEN,
-                                arrayOf(Symbols.PERIOD, Symbols.PERIOD, Symbols.OPEN_ANGLE),
-                                start,
-                                startLoc
-                            )
-                        } else {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_RANGE,
-                                arrayOf(Symbols.PERIOD, Symbols.PERIOD),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(Token.Type.S_DOT, Symbols.PERIOD, start, startLoc)
-                    }
-
-                Symbols.COMMA.rep -> Token.Symbol(
-                    Token.Type.S_COMMA,
-                    Symbols.COMMA,
-                    start,
-                    startLoc
-                )
-
-                Symbols.PERCENT.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_MOD,
-                                arrayOf(Symbols.PERCENT, Symbols.EQUALS),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(
-                            Token.Type.OP_MOD,
-                            Symbols.PERCENT,
-                            start,
-                            startLoc
-                        )
-                    }
-
-                Symbols.CARET.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_BIT_XOR,
-                                arrayOf(Symbols.CARET, Symbols.EQUALS),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(
-                            Token.Type.OP_BIT_XOR,
-                            Symbols.CARET,
-                            start,
-                            startLoc
-                        )
-                    }
-
-                Symbols.PIPE.rep ->
-                    when (localPeek(1)) {
-                        Symbols.PIPE.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_CMP_OR,
-                                arrayOf(Symbols.PIPE, Symbols.PIPE),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_BIT_OR,
-                                arrayOf(Symbols.PIPE, Symbols.EQUALS),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(Token.Type.S_PIPE, Symbols.PIPE, start, startLoc)
-                    }
-
-                Symbols.AMPERSAND.rep ->
-                    when (localPeek(1)) {
-                        Symbols.AMPERSAND.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_CMP_AND,
-                                arrayOf(Symbols.AMPERSAND, Symbols.AMPERSAND),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            Token.LinkedSymbols(
-                                Token.Type.OP_ASSIGN_BIT_AND,
-                                arrayOf(Symbols.AMPERSAND, Symbols.EQUALS),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        else -> Token.Symbol(
-                            Token.Type.S_AND,
-                            Symbols.AMPERSAND,
-                            start,
-                            startLoc
-                        )
-                    }
-
-                Symbols.CLOSE_BRACE.rep -> {
-                    if (holeDepths.isNotEmpty()) {
-                        val depth = holeDepths.last()
-                        if (depth == 0) {
-                            // The matching `}` of `${`: back to the string's text.
-                            holeDepths.removeLast()
-                            return lexStringBody(pointer, SourcePosition(lineNumber, column), first = false)
-                        }
-                        holeDepths[holeDepths.lastIndex] = depth - 1
-                    }
-                    braceDepth--
-                    Token.Symbol(
-                        Token.Type.S_CLOSE_BRACE,
-                        Symbols.CLOSE_BRACE,
-                        start,
-                        startLoc
-                    )
-                }
-
-                Symbols.OPEN_BRACKET.rep -> Token.Symbol(
-                    Token.Type.S_OPEN_BRACKET,
-                    Symbols.OPEN_BRACKET,
-                    start,
-                    startLoc
-                )
-
-                Symbols.CLOSE_BRACKET.rep -> Token.Symbol(
-                    Token.Type.S_CLOSE_BRACKET,
-                    Symbols.CLOSE_BRACKET,
-                    start,
-                    startLoc
-                )
-
-                Symbols.TILDE.rep -> Token.Symbol(
-                    Token.Type.S_TILDE,
-                    Symbols.TILDE,
-                    start,
-                    startLoc
-                )
-
-                Symbols.OPEN_PARENTHESIS.rep -> Token.Symbol(
-                    Token.Type.S_OPEN_PARENTHESIS,
-                    Symbols.OPEN_PARENTHESIS,
-                    start,
-                    startLoc
-                )
-
-                Symbols.CLOSE_PARENTHESIS.rep -> Token.Symbol(
-                    Token.Type.S_CLOSE_PARENTHESIS,
-                    Symbols.CLOSE_PARENTHESIS,
-                    start,
-                    startLoc
-                )
-
-                Symbols.NEWLINE.rep -> Token.Symbol( // treat new lines as optional semicolons or statement delimiters ;) just like kotlin!
-                    Token.Type.S_SEMICOLON,
-                    Symbols.NEWLINE, // just an adhoc case
-                    start,
-                    startLoc
-                )
-
-                // Lexed so that the parser refuses it with the removed-word hints (KiraParser.refuseSemicolon).
-                Symbols.STATEMENT_DELIMITER.rep -> Token.Symbol(
-                    Token.Type.S_SEMICOLON,
-                    Symbols.STATEMENT_DELIMITER,
-                    start,
-                    startLoc
-                )
-
-                Symbols.EQUALS.rep ->
-                    when (localPeek(1)) {
-                        Symbols.EQUALS.rep -> {
-                            advancePointer()
-                            return Token.LinkedSymbols(
-                                Token.Type.OP_CMP_EQL,
-                                arrayOf(Symbols.EQUALS, Symbols.EQUALS),
-                                start,
-                                startLoc
-                            )
-                        }
-
-                        else ->
-                            return Token.Symbol(Token.Type.S_EQUAL, Symbols.EQUALS, start, startLoc)
-                    }
-
-                else -> Diagnostics.panic(
-                    "KiraLexer::nextToken",
-                    "Symbol '$char' is not known at Line $lineNumber, Column $column",
-                    location = startLoc,
-                    context = context
-                )
+            return when {
+                char.isLetter() -> lexWord()
+                char.isDigit() -> lexNumberLiteral()
+                char == Symbols.DOUBLE_QUOTE.rep -> lexStringLiteral()
+                char == '\'' -> lexCharLiteral()
+                else -> lexSymbol()
             }
         }
         expectNoOpenHole()
-        return Token.Symbol(Token.Type.S_EOF, Symbols.NULL, pointer, SourcePosition(lineNumber, column))
+        return eof()
+    }
+
+    /** An identifier, or the keyword it spells. */
+    private fun lexWord(): Token {
+        val identifier = lexIdentifier()
+        val keyword = Keywords.reserved[identifier.content] ?: return identifier
+        return Token.Raw(keyword, identifier.content, identifier.pointerPosition, identifier.canonicalLocation)
+    }
+
+    private fun eof(): Token =
+        Token.Symbol(Token.Type.S_EOF, Symbols.NULL, pointer, SourcePosition(lineNumber, column))
+
+    /**
+     * The character [offset] past the current pointer. A symbol that needs lookahead
+     * at EOF keeps the bounds panic this lexer has always raised, so a malformed
+     * trailing operator still fails here rather than in the parser.
+     */
+    private fun charAfter(offset: Int): Char {
+        val index = pointer + offset
+        return if (index < context.content.length) {
+            context.content[index]
+        } else {
+            Diagnostics.panic(
+                "KiraLexer::nextToken::localPeek",
+                "Read pointer went out of content bounds ${context.content.length}",
+                context = context
+            )
+        }
+    }
+
+    /**
+     * One punctuation token, the current character consumed. A two- or three-character
+     * operator is one [Token.LinkedSymbols]; `@`, `{` and `}` carry the side effects they
+     * had when this was one long `when` in [nextToken].
+     */
+    private fun lexSymbol(): Token {
+        val start = pointer
+        val startLoc = SourcePosition(lineNumber, column)
+        val char = peek()
+        advancePointer()
+
+        fun single(type: Token.Type, symbol: Symbols): Token =
+            Token.Symbol(type, symbol, start, startLoc)
+
+        fun linked(type: Token.Type, vararg symbols: Symbols): Token {
+            repeat(symbols.size - 1) { advancePointer() }
+            return Token.LinkedSymbols(type, arrayOf(*symbols), start, startLoc)
+        }
+
+        return when (char) {
+            Symbols.OPEN_ANGLE.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_CMP_LEQ, Symbols.OPEN_ANGLE, Symbols.EQUALS)
+                Symbols.OPEN_ANGLE.rep -> when (charAfter(1)) {
+                    Symbols.EQUALS.rep ->
+                        linked(Token.Type.OP_ASSIGN_BIT_SHL, Symbols.OPEN_ANGLE, Symbols.OPEN_ANGLE, Symbols.EQUALS)
+                    else -> linked(Token.Type.OP_BIT_SHL, Symbols.OPEN_ANGLE, Symbols.OPEN_ANGLE)
+                }
+                else -> single(Token.Type.S_OPEN_ANGLE, Symbols.OPEN_ANGLE)
+            }
+
+            Symbols.CLOSE_ANGLE.rep -> single(Token.Type.S_CLOSE_ANGLE, Symbols.CLOSE_ANGLE)
+            Symbols.HASH_MARK.rep -> single(Token.Type.OP_HASH_MARK, Symbols.HASH_MARK)
+
+            Symbols.COLON.rep -> when (charAfter(0)) {
+                Symbols.COLON.rep -> linked(Token.Type.OP_SCOPE, Symbols.COLON, Symbols.COLON)
+                else -> single(Token.Type.S_COLON, Symbols.COLON)
+            }
+
+            Symbols.QUESTION_MARK.rep -> single(Token.Type.S_QUESTION_MARK, Symbols.QUESTION_MARK)
+            Symbols.UNDERSCORE.rep -> single(Token.Type.S_UNDERSCORE, Symbols.UNDERSCORE)
+
+            Symbols.EXCLAMATION.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_CMP_NEQ, Symbols.EXCLAMATION, Symbols.EQUALS)
+                else -> single(Token.Type.S_BANG, Symbols.EXCLAMATION)
+            }
+
+            Symbols.PLUS.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_ASSIGN_ADD, Symbols.PLUS, Symbols.EQUALS)
+                else -> single(Token.Type.OP_ADD, Symbols.PLUS)
+            }
+
+            Symbols.HYPHEN.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_ASSIGN_SUB, Symbols.HYPHEN, Symbols.EQUALS)
+                else -> single(Token.Type.OP_SUB, Symbols.HYPHEN)
+            }
+
+            Symbols.ASTERISK.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_ASSIGN_MUL, Symbols.ASTERISK, Symbols.EQUALS)
+                else -> single(Token.Type.OP_MUL, Symbols.ASTERISK)
+            }
+
+            Symbols.SLASH.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_ASSIGN_DIV, Symbols.SLASH, Symbols.EQUALS)
+                else -> single(Token.Type.OP_DIV, Symbols.SLASH)
+            }
+
+            Symbols.PERCENT.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_ASSIGN_MOD, Symbols.PERCENT, Symbols.EQUALS)
+                else -> single(Token.Type.OP_MOD, Symbols.PERCENT)
+            }
+
+            Symbols.OPEN_BRACE.rep -> {
+                if (holeDepths.isNotEmpty()) {
+                    holeDepths[holeDepths.lastIndex] = holeDepths.last() + 1
+                }
+                braceDepth++
+                single(Token.Type.S_OPEN_BRACE, Symbols.OPEN_BRACE)
+            }
+
+            Symbols.PERIOD.rep -> when (charAfter(0)) {
+                Symbols.PERIOD.rep -> if (charAfter(1) == Symbols.OPEN_ANGLE.rep) {
+                    linked(Token.Type.OP_RANGE_OPEN, Symbols.PERIOD, Symbols.PERIOD, Symbols.OPEN_ANGLE)
+                } else {
+                    linked(Token.Type.OP_RANGE, Symbols.PERIOD, Symbols.PERIOD)
+                }
+                else -> single(Token.Type.S_DOT, Symbols.PERIOD)
+            }
+
+            Symbols.COMMA.rep -> single(Token.Type.S_COMMA, Symbols.COMMA)
+
+            Symbols.CARET.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_ASSIGN_BIT_XOR, Symbols.CARET, Symbols.EQUALS)
+                else -> single(Token.Type.OP_BIT_XOR, Symbols.CARET)
+            }
+
+            Symbols.PIPE.rep -> when (charAfter(0)) {
+                Symbols.PIPE.rep -> linked(Token.Type.OP_CMP_OR, Symbols.PIPE, Symbols.PIPE)
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_ASSIGN_BIT_OR, Symbols.PIPE, Symbols.EQUALS)
+                else -> single(Token.Type.S_PIPE, Symbols.PIPE)
+            }
+
+            Symbols.AMPERSAND.rep -> when (charAfter(0)) {
+                Symbols.AMPERSAND.rep -> linked(Token.Type.OP_CMP_AND, Symbols.AMPERSAND, Symbols.AMPERSAND)
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_ASSIGN_BIT_AND, Symbols.AMPERSAND, Symbols.EQUALS)
+                else -> single(Token.Type.S_AND, Symbols.AMPERSAND)
+            }
+
+            Symbols.CLOSE_BRACE.rep -> {
+                if (holeDepths.isNotEmpty()) {
+                    val depth = holeDepths.last()
+                    if (depth == 0) {
+                        holeDepths.removeLast()
+                        return lexStringBody(pointer, SourcePosition(lineNumber, column), first = false)
+                    }
+                    holeDepths[holeDepths.lastIndex] = depth - 1
+                }
+                braceDepth--
+                single(Token.Type.S_CLOSE_BRACE, Symbols.CLOSE_BRACE)
+            }
+
+            Symbols.OPEN_BRACKET.rep -> single(Token.Type.S_OPEN_BRACKET, Symbols.OPEN_BRACKET)
+            Symbols.CLOSE_BRACKET.rep -> single(Token.Type.S_CLOSE_BRACKET, Symbols.CLOSE_BRACKET)
+            Symbols.TILDE.rep -> single(Token.Type.S_TILDE, Symbols.TILDE)
+            Symbols.OPEN_PARENTHESIS.rep -> single(Token.Type.S_OPEN_PARENTHESIS, Symbols.OPEN_PARENTHESIS)
+            Symbols.CLOSE_PARENTHESIS.rep -> single(Token.Type.S_CLOSE_PARENTHESIS, Symbols.CLOSE_PARENTHESIS)
+
+            Symbols.NEWLINE.rep -> single(Token.Type.S_SEMICOLON, Symbols.NEWLINE)
+            Symbols.STATEMENT_DELIMITER.rep -> single(Token.Type.S_SEMICOLON, Symbols.STATEMENT_DELIMITER)
+
+            Symbols.EQUALS.rep -> when (charAfter(0)) {
+                Symbols.EQUALS.rep -> linked(Token.Type.OP_CMP_EQL, Symbols.EQUALS, Symbols.EQUALS)
+                else -> single(Token.Type.S_EQUAL, Symbols.EQUALS)
+            }
+
+            Symbols.AT.rep -> lexAtIntrinsic(startLoc)
+
+            else -> Diagnostics.panic(
+                "KiraLexer::nextToken",
+                "Symbol '$char' is not known at Line $lineNumber, Column $column",
+                location = startLoc,
+                context = context
+            )
+        }
+    }
+
+    /** `@name`: an intrinsic's name. The token points at the name, not the `@`. */
+    private fun lexAtIntrinsic(startLoc: SourcePosition): Token {
+        if (!charAfter(0).isLetter() && charAfter(0) != Symbols.UNDERSCORE.rep) {
+            Diagnostics.panic(
+                "KiraLexer::nextToken",
+                "Expected identifier after '@' for intrinsic marking.",
+                location = startLoc,
+                context = context
+            )
+        }
+        val identStart = pointer
+        val identStartLoc = SourcePosition(lineNumber, column)
+        while (peek().isLetterOrDigit() || peek() == Symbols.UNDERSCORE.rep) {
+            advancePointer()
+        }
+        val content = context.content.substring(identStart, pointer)
+        return Token.Raw(Token.Type.INTRINSIC_IDENTIFIER, content, identStart, identStartLoc)
     }
 
     /** The input ended inside a `${ }` hole: the string was never closed. */
