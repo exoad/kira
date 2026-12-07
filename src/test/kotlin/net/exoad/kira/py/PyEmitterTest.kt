@@ -1,6 +1,5 @@
 package net.exoad.kira.py
 
-import net.exoad.kira.Public
 import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.backend.codegen.py.PyBinding
 import net.exoad.kira.compiler.backend.codegen.py.PyBindingTable
@@ -1236,23 +1235,14 @@ class PyEmitterTest {
 
     @Test
     fun theRuntimeComesFromBesideTheProgramsStdlibNotFromAProcessWideSetting() {
-        // Another test in the same JVM may leave the stdlib registry pointing anywhere (the full
-        // suite did: every emit here then failed on a missing runtime.py).
-        val saved = Public.Builtin.intrinsicalStandardLibrarySources
-        try {
-            Public.Builtin.intrinsicalStandardLibrarySources =
-                arrayOf(File(PyTestSupport.repoRoot, "src/test/resources/py-golden/numbers/src/lang/numbers.kira").path)
-            val py = python(
-                """
-                pub a: (x: Int32, y: Int32) Int32 {
-                    x / y
-                }
-                """
-            )
-            assertTrue(py.contains("def _k_divs(a, b, bits):"), py)
-        } finally {
-            Public.Builtin.intrinsicalStandardLibrarySources = saved
-        }
+        val py = python(
+            """
+            pub a: (x: Int32, y: Int32) Int32 {
+                x / y
+            }
+            """
+        )
+        assertTrue(py.contains("def _k_divs(a, b, bits):"), py)
     }
 
     @Test

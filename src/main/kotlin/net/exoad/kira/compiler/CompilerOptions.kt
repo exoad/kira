@@ -17,4 +17,6 @@ enum class CompilerTarget {
 data class CompilerOptions(
     val target: CompilerTarget = CompilerTarget.NONE,
     val minify: Boolean = true,
+    /** The resolved `kira:` stdlib sources this run was typed against. */
+    val stdlibSources: List<String> = emptyList(),
 )

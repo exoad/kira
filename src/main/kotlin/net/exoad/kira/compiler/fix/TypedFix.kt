@@ -1,7 +1,7 @@
 package net.exoad.kira.compiler.fix
 
-import net.exoad.kira.Public
 import net.exoad.kira.compiler.CompilationUnit
+import net.exoad.kira.compiler.CompilerOptions
 import net.exoad.kira.compiler.ModuleNames
 import net.exoad.kira.compiler.Project
 import net.exoad.kira.compiler.ProjectFile
@@ -29,7 +29,10 @@ object TypedFix {
      * typed in [mode]. A file that does not parse is left out; a module that imports it types without it.
      */
     fun typeSources(srcs: List<Src>, texts: Map<String, String> = emptyMap(), bootstrap: Boolean = false, options: TyperOptions = TyperOptions(), mode: TyperMode = TyperMode.LENIENT): Pair<CompilationUnit, TypedProgram> {
-        val unit = CompilationUnit(bootstrap)
+        val unit = CompilationUnit(
+            bootstrap,
+            CompilerOptions(stdlibSources = srcs.filterNot { it.workspace }.map { it.file }),
+        )
         for (s in srcs) {
             try {
                 val processed = KiraPreprocessor(texts[s.file] ?: s.text).process().processedContent
@@ -58,20 +61,14 @@ object TypedFix {
         return null
     }
 
-    /** [body] given the project at [root] and its sources (the stdlib it names, then its own), with the stdlib set as the CLI sets it. */
+    /** [body] given the project at [root] and its sources (the stdlib it names, then its own). */
     fun <T> withProject(root: Path, body: (Project, List<Src>) -> T): T {
         val project: Project = ProjectFile.load(ProjectFile.find(root)!!)
         val stdlib = ProjectSources.dependencies(project, root).distinct().sorted()
         val workspace = ProjectSources.workspace(project, root)
         val names = ModuleNames.assign(project, root, stdlib, workspace)
-        val saved = Public.Builtin.intrinsicalStandardLibrarySources
-        Public.Builtin.intrinsicalStandardLibrarySources = stdlib.toTypedArray()
-        try {
-            val srcs = stdlib.map { Src(File(it).canonicalPath, File(it).readText(), names[File(it).canonicalPath], false) } +
-                workspace.map { Src(File(it).canonicalPath, File(it).readText(), names[File(it).canonicalPath], true) }
-            return body(project, srcs)
-        } finally {
-            Public.Builtin.intrinsicalStandardLibrarySources = saved
-        }
+        val srcs = stdlib.map { Src(File(it).canonicalPath, File(it).readText(), names[File(it).canonicalPath], false) } +
+            workspace.map { Src(File(it).canonicalPath, File(it).readText(), names[File(it).canonicalPath], true) }
+        return body(project, srcs)
     }
 }

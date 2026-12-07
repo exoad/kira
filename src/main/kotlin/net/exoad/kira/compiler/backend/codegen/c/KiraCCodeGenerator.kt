@@ -1,6 +1,5 @@
 package net.exoad.kira.compiler.backend.codegen.c
 
-import net.exoad.kira.Public
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.backend.codegen.HalfOpenSyntax
 import net.exoad.kira.compiler.backend.codegen.KiraCodeGenerator
@@ -54,38 +53,31 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
             "_Imaginary", "_Alignas", "_Alignof", "_Atomic", "_Generic",
             "_Noreturn", "_Static_assert", "_Thread_local",
         )
-        private lateinit var bundleFileContents: String
-        private lateinit var templateFileContents: String
-
-        fun fetchBundleFileContents(): String {
-            if (!::bundleFileContents.isInitialized) {
-                // The stdlib owns its runtime: kira/c/ sits next to the modules
-                // (see StdlibLayout). Resources remain a fallback for packaged jars.
-                val fromStdlib = StdlibLayout.cFile(BUNDLE_FILE)
-                val resource = Public::class.java.getResource("/$BUNDLE_FILE")
-                    ?: Public::class.java.getResource(BUNDLE_FILE)
-                bundleFileContents = fromStdlib?.let { Files.readString(it) }
-                    ?: resource?.readText()
-                    ?: File("src/main/resources/$BUNDLE_FILE").readText()
-            }
-            return bundleFileContents
+        fun fetchBundleFileContents(sources: List<String>): String {
+            // The stdlib owns its runtime: kira/c/ sits next to the modules
+            // (see StdlibLayout). Resources remain a fallback for packaged jars.
+            val fromStdlib = StdlibLayout.cFile(BUNDLE_FILE, sources)
+            val resource = KiraCCodeGenerator::class.java.getResource("/$BUNDLE_FILE")
+                ?: KiraCCodeGenerator::class.java.getResource(BUNDLE_FILE)
+            return fromStdlib?.let { Files.readString(it) }
+                ?: resource?.readText()
+                ?: File("src/main/resources/$BUNDLE_FILE").readText()
         }
 
-        fun fetchTemplateFileContents(): String {
-            if (!::templateFileContents.isInitialized) {
-                val fromStdlib = StdlibLayout.cFile(TEMPLATE_FILE)
-                val resource = Public::class.java.getResource("/$TEMPLATE_FILE")
-                    ?: Public::class.java.getResource(TEMPLATE_FILE)
-                templateFileContents = fromStdlib?.let { Files.readString(it) }
-                    ?: resource?.readText()
-                    ?: File("src/main/resources/$TEMPLATE_FILE").readText()
-            }
-            return templateFileContents
+        fun fetchTemplateFileContents(sources: List<String>): String {
+            val fromStdlib = StdlibLayout.cFile(TEMPLATE_FILE, sources)
+            val resource = KiraCCodeGenerator::class.java.getResource("/$TEMPLATE_FILE")
+                ?: KiraCCodeGenerator::class.java.getResource(TEMPLATE_FILE)
+            return fromStdlib?.let { Files.readString(it) }
+                ?: resource?.readText()
+                ?: File("src/main/resources/$TEMPLATE_FILE").readText()
         }
     }
 
     override val targetName = "C"
     override val defaultOutput: String = DEFAULT_OUTPUT
+
+    private val magicBindings by lazy { CMagicBindingTable(compilationUnit.options.stdlibSources) }
 
     private val buffer = StringBuilder()
     /**
@@ -120,8 +112,8 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * C definition may not: see [userFunctionCName].
      */
     private val cReservedFunctionNames: Set<String> by lazy {
-        CMagicBindingTable.symbols() + CIntrinsicsTable.symbols() +
-            CMagicBindingTable.names() + CIntrinsicsTable.names()
+        magicBindings.symbols() + CIntrinsicsTable.symbols() +
+            magicBindings.names() + CIntrinsicsTable.names()
     }
     private val opaqueTypes by lazy {
         compilationUnit.collectIntrinsicMarkedTypeNames("_opaque") +
@@ -480,8 +472,8 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         val cut = idx + marker.length
         val prelude = source.substring(0, cut)
         val user = source.substring(cut)
-        val reserved = OutputMinifier.extractIdentifiers(fetchBundleFileContents()) +
-            OutputMinifier.extractIdentifiers(fetchTemplateFileContents()) +
+        val reserved = OutputMinifier.extractIdentifiers(fetchBundleFileContents(compilationUnit.options.stdlibSources)) +
+            OutputMinifier.extractIdentifiers(fetchTemplateFileContents(compilationUnit.options.stdlibSources)) +
             C_KEYWORDS + externFunctions.values + opaqueTypes + setOf("main", "this", "_empty")
         val rename = OutputMinifier.buildRenameMap(collectUserSymbols(), reserved)
         return prelude + "\n" + OutputMinifier.minify(MinifyLanguage.C, user, rename)
@@ -515,10 +507,10 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     override fun buildTranslationUnit(): String {
         // Cupup-style layering: substrate first, then facade/runtime, then user.
         // Layer 0: compiler bundle (fixed-width types + named hooks)
-        buffer.appendLine(fetchBundleFileContents().trimEnd())
+        buffer.appendLine(fetchBundleFileContents(compilationUnit.options.stdlibSources).trimEnd())
         buffer.appendLine()
         // Layer 1: Kira-facing typedefs + thin collections
-        buffer.appendLine(fetchTemplateFileContents().trimEnd())
+        buffer.appendLine(fetchTemplateFileContents(compilationUnit.options.stdlibSources).trimEnd())
         buffer.appendLine()
 
         // Extra includes requested by intrinsics (math.h, etc.)
@@ -1296,14 +1288,14 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         // Magic names resolve through the loaded binding manifest first; the
         // intrinsic table remains as a fallback for unbound names (print family
         // is handled before this point, so it never arrives here in practice).
-        return CMagicBindingTable.resolveFunctionOrNull(canonical)
+        return magicBindings.resolveFunctionOrNull(canonical)
             ?: CIntrinsicsTable.resolveFunctionOrNull(canonical)
             ?: rawName.removePrefix("@")
     }
 
     private fun includeForIntrinsic(rawName: String) {
         val canonical = rawName.removePrefix("@").trim('_').lowercase()
-        val includes = CMagicBindingTable.includesOrNull(canonical)
+        val includes = magicBindings.includesOrNull(canonical)
             ?: CIntrinsicsTable.resolveIncludes(canonical)
         requiredIncludes.addAll(includes)
     }
@@ -1978,7 +1970,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         // If someone only walked a root without prelude, prepend it
         val text = buffer.toString()
         if (!text.contains("KIRA_RUNTIME_H") && !text.contains("typedef int32_t Int32")) {
-            return fetchTemplateFileContents().trimEnd() + "\n\n" + text
+            return fetchTemplateFileContents(compilationUnit.options.stdlibSources).trimEnd() + "\n\n" + text
         }
         return text
     }

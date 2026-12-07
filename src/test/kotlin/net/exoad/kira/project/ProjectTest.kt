@@ -1,6 +1,5 @@
 package net.exoad.kira.project
 
-import net.exoad.kira.Public
 import net.exoad.kira.compiler.ProjectFile
 import net.exoad.kira.compiler.ProjectSources
 import org.junit.jupiter.api.Test
@@ -50,7 +49,7 @@ class ProjectTest {
         write(dir, "name = \"demo\"\nsrcDir = \"src\"\ndependencies = @mapOf(\"kira_std\", \"kira\")")
         Files.createDirectories(dir.resolve("src"))
         val entries = ProjectSources.dependencies(ProjectFile.load(dir.resolve(ProjectFile.FILE)), dir)
-        Public.Builtin.intrinsicalStandardLibrarySources = entries.distinct().sorted().toTypedArray()
-        assertTrue(Public.Builtin.intrinsicalStandardLibrarySources.any { it.endsWith("types.kira") })
+        val stdlibSources = entries.distinct().sorted()
+        assertTrue(stdlibSources.any { it.endsWith("types.kira") })
     }
 }

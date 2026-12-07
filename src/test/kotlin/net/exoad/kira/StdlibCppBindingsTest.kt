@@ -24,6 +24,8 @@ import kotlin.test.fail
  *     arrived: the C backend must not gain or lose a binding by accident.
  */
 class StdlibCppBindingsTest {
+    private val bindings = CMagicBindingTable()
+
     /**
      * What [CMagicBindingTable] resolves: the base commit's (8d008e8) and K5's <math.h> hypot, atan2 and exp
      * (critique 16). A `cpp` map is invisible to the C loader, so this list moves only by such a decision.
@@ -160,15 +162,15 @@ class StdlibCppBindingsTest {
 
         // Every base binding still resolves to the same symbol and includes.
         cBindingsAtBase.forEach { (name, expected) ->
-            assertEquals(expected.first, CMagicBindingTable.resolveFunctionOrNull(name), "symbol of $name")
-            assertEquals(expected.second, CMagicBindingTable.includesOrNull(name), "includes of $name")
+            assertEquals(expected.first, bindings.resolveFunctionOrNull(name), "symbol of $name")
+            assertEquals(expected.second, bindings.includesOrNull(name), "includes of $name")
         }
 
         // No other manifest key resolves: a `cpp` map without `symbol` is
         // invisible to the C loader.
         manifestEntries().keys.filterNot { it in cBindingsAtBase }.forEach { name ->
-            assertNull(CMagicBindingTable.resolveFunctionOrNull(name), "$name must be unbound for C")
-            assertNull(CMagicBindingTable.includesOrNull(name), "$name must have no C includes")
+            assertNull(bindings.resolveFunctionOrNull(name), "$name must be unbound for C")
+            assertNull(bindings.includesOrNull(name), "$name must have no C includes")
         }
     }
 

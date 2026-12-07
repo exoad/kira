@@ -1,6 +1,5 @@
 package net.exoad.kira.compiler.analysis.diagnostics
 
-import net.exoad.kira.Public
 import net.exoad.kira.source.SourceContext
 import net.exoad.kira.source.SourcePosition
 import java.util.logging.ConsoleHandler

@@ -1,6 +1,5 @@
 package net.exoad.kira.compiler.backend.codegen
 
-import net.exoad.kira.Public
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -15,18 +14,17 @@ import java.nio.file.Path
  * was asked to compile.
  *
  * Resolution order:
- *  1. The directory holding the loaded stdlib `.kira` sources (from
- *     [Public.Builtin.intrinsicalStandardLibrarySources], populated by the
- *     frontend from the resolved `kira:` dependencies).
+ *  1. The directory holding the loaded stdlib `.kira` sources ([sources],
+ *     from the resolved `kira:` dependencies).
  *  2. A `kira/` directory in the process working directory (test / dev
- *     fallback when the registry was never populated).
+ *     fallback when no sources were given).
  */
 object StdlibLayout {
-    fun stdlibRoot(): Path? {
+    fun stdlibRoot(sources: List<String> = emptyList()): Path? {
         // The sources hold every dependency's modules, sorted by path: the stdlib is the one that has
         // core.kira, not whichever dependency sorts first.
-        val sources = Public.Builtin.intrinsicalStandardLibrarySources.filter { it.endsWith(".kira") }
-        val fromSources = (sources.firstOrNull { Path.of(it).fileName.toString() == "core.kira" } ?: sources.firstOrNull())
+        val kiraSources = sources.filter { it.endsWith(".kira") }
+        val fromSources = (kiraSources.firstOrNull { Path.of(it).fileName.toString() == "core.kira" } ?: kiraSources.firstOrNull())
             ?.let { Path.of(it).parent }
         if (fromSources != null && Files.isDirectory(fromSources)) {
             return fromSources
@@ -36,19 +34,19 @@ object StdlibLayout {
     }
 
     /** A runtime implementation file under `kira/<backend>/`, or null. */
-    fun runtimeFile(backend: String, fileName: String): Path? {
-        val root = stdlibRoot() ?: return null
+    fun runtimeFile(backend: String, fileName: String, sources: List<String> = emptyList()): Path? {
+        val root = stdlibRoot(sources) ?: return null
         val file = root.resolve(backend).resolve(fileName).normalize()
         return if (Files.isRegularFile(file)) file else null
     }
 
-    fun cFile(fileName: String): Path? = runtimeFile("c", fileName)
-    fun jsFile(fileName: String): Path? = runtimeFile("js", fileName)
+    fun cFile(fileName: String, sources: List<String> = emptyList()): Path? = runtimeFile("c", fileName, sources)
+    fun jsFile(fileName: String, sources: List<String> = emptyList()): Path? = runtimeFile("js", fileName, sources)
 
     /**
      * `<stdlib>/cpp`: the C++ runtime (the `kira/` headers) and its tests. Returned
      * whether or not it exists, so the installer can say precisely what is
      * missing; null only when no stdlib root resolves at all.
      */
-    fun cppDir(): Path? = stdlibRoot()?.resolve("cpp")?.normalize()
+    fun cppDir(sources: List<String> = emptyList()): Path? = stdlibRoot(sources)?.resolve("cpp")?.normalize()
 }

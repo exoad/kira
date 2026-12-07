@@ -1,6 +1,5 @@
 package net.exoad.kira.source
 
-import net.exoad.kira.Public
 import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
 import net.exoad.kira.compiler.analysis.diagnostics.isNotRepresentableDiagnosticsSymbol
 import net.exoad.kira.compiler.frontend.lexer.Token

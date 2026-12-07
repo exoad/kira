@@ -1,6 +1,6 @@
 package net.exoad.kira.compiler
 
-import net.exoad.kira.Public
+import net.exoad.kira.compiler.CompilerOptions
 import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.analysis.semantic.KiraSemanticAnalyzer
 import net.exoad.kira.compiler.analysis.semantic.SemanticAnalyzerResults
@@ -92,8 +92,6 @@ object FrontendService {
             return FrontendResult(null, diagnostics, root, project)
         }
         val stdlib = ProjectSources.dependencies(project, root)
-        Public.Builtin.intrinsicalStandardLibrarySources =
-            stdlib.distinct().sorted().toTypedArray()
         if (project != null && projectFile != null) {
             val findings = ProjectFile.check(projectFile, stdlib.distinct().sorted())
             findings.forEach { f ->
@@ -117,7 +115,15 @@ object FrontendService {
         }
 
         val sources = (stdlib + workspace).distinct().sorted()
-        return compileSources(sources, overlays, root, project, diagnostics, ModuleNames.assign(project, root, stdlib, workspace))
+        return compileSources(
+            sources,
+            overlays,
+            root,
+            project,
+            diagnostics,
+            ModuleNames.assign(project, root, stdlib, workspace),
+            stdlibSources = stdlib.distinct().sorted(),
+        )
     }
 
     /**
@@ -131,9 +137,12 @@ object FrontendService {
         project: Project? = null,
         seedDiagnostics: MutableList<Diagnostic> = mutableListOf(),
         moduleNames: Map<String, String> = emptyMap(),
+        stdlibSources: List<String> = emptyList(),
     ): FrontendResult {
         val diagnostics = seedDiagnostics
-        val compilationUnit = CompilationUnit()
+        val compilationUnit = CompilationUnit(
+            options = CompilerOptions(stdlibSources = stdlibSources),
+        )
         val overlayByCanonical = overlays.mapKeys { canonicalize(it.key) }
 
         for (sourcePath in sourcePaths) {

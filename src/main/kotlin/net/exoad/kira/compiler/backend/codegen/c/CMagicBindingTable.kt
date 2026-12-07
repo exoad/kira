@@ -1,6 +1,5 @@
 package net.exoad.kira.compiler.backend.codegen.c
 
-import net.exoad.kira.Public
 import org.yaml.snakeyaml.Yaml
 import java.nio.file.Files
 import java.nio.file.Path
@@ -24,7 +23,7 @@ import java.nio.file.Path
  * `@` and surrounding `_` stripped, the same canonicalization
  * [KiraCCodeGenerator.mapIntrinsicName] applies to intrinsic spellings.
  */
-object CMagicBindingTable {
+class CMagicBindingTable(private val stdlibSources: List<String> = emptyList()) {
     data class Binding(
         val symbol: String,
         val includes: Set<String> = emptySet()
@@ -80,7 +79,7 @@ object CMagicBindingTable {
 
     /** Sibling `*.bind.yaml` files next to every discovered stdlib `.kira` module. */
     private fun bindFilesInStdlibSources(): List<Path> {
-        return Public.Builtin.intrinsicalStandardLibrarySources
+        return stdlibSources
             .mapNotNull { sourcePath ->
                 val kira = Path.of(sourcePath)
                 if (!kira.fileName.toString().endsWith(".kira")) return@mapNotNull null

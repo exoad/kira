@@ -230,7 +230,7 @@ object KiraCppBackend {
         outDirOverride: String? = null,
         emitterFactory: (CompilationUnit, CppOptions) -> CppModuleEmitter = CppModuleEmitterFactory::create,
         version: String = CppCompilerVersion.current(),
-        stdlibCppDir: Path? = StdlibLayout.cppDir(),
+        stdlibCppDir: Path? = StdlibLayout.cppDir(unit.options.stdlibSources),
         log: (String) -> Unit = { Diagnostics.Logging.info("Kira", it) },
         report: (String) -> Unit = { Diagnostics.Logging.warn("Kira", it) },
         out: (String) -> Unit = { println(it) },

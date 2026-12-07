@@ -1,6 +1,5 @@
 package net.exoad.kira.compiler.backend.codegen.js
 
-import net.exoad.kira.Public
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.backend.codegen.HalfOpenSyntax
 import net.exoad.kira.compiler.backend.codegen.KiraCodeGenerator
@@ -69,20 +68,15 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
             "random", "trunc", "sign", "hypot", "cbrt", "clz32", "exp", "log",
             "main",
         )
-        private lateinit var templateFileContents: String
-
-        fun fetchTemplateFileContents(): String {
-            if (!::templateFileContents.isInitialized) {
-                // The stdlib owns its runtime: kira/js/ sits next to the modules
-                // (see StdlibLayout). Resources remain a fallback for packaged jars.
-                val fromStdlib = StdlibLayout.jsFile(TEMPLATE_FILE)
-                val resource = Public::class.java.getResource("/$TEMPLATE_FILE")
-                    ?: Public::class.java.getResource(TEMPLATE_FILE)
-                templateFileContents = fromStdlib?.let { Files.readString(it) }
-                    ?: resource?.readText()
-                    ?: File("src/main/resources/$TEMPLATE_FILE").readText()
-            }
-            return templateFileContents
+        fun fetchTemplateFileContents(sources: List<String>): String {
+            // The stdlib owns its runtime: kira/js/ sits next to the modules
+            // (see StdlibLayout). Resources remain a fallback for packaged jars.
+            val fromStdlib = StdlibLayout.jsFile(TEMPLATE_FILE, sources)
+            val resource = KiraJSCodeGenerator::class.java.getResource("/$TEMPLATE_FILE")
+                ?: KiraJSCodeGenerator::class.java.getResource(TEMPLATE_FILE)
+            return fromStdlib?.let { Files.readString(it) }
+                ?: resource?.readText()
+                ?: File("src/main/resources/$TEMPLATE_FILE").readText()
         }
     }
 
@@ -223,7 +217,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         val cut = idx + marker.length
         val prelude = source.substring(0, cut)
         val user = source.substring(cut)
-        val reserved = OutputMinifier.extractIdentifiers(fetchTemplateFileContents()) +
+        val reserved = OutputMinifier.extractIdentifiers(fetchTemplateFileContents(compilationUnit.options.stdlibSources)) +
             JS_RESERVED
         val rename = OutputMinifier.buildRenameMap(collectUserSymbols(), reserved)
         return prelude + "\n" + OutputMinifier.minify(MinifyLanguage.JS, user, rename)
@@ -243,7 +237,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override fun buildTranslationUnit(): String {
         // Layer 1 is the stdlib runtime, then Layer 2 is the user program.
-        buffer.append(fetchTemplateFileContents().trimEnd())
+        buffer.append(fetchTemplateFileContents(compilationUnit.options.stdlibSources).trimEnd())
         buffer.appendLine()
         buffer.appendLine()
 

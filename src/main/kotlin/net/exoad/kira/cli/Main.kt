@@ -1,6 +1,5 @@
 package net.exoad.kira.cli
 
-import net.exoad.kira.Public
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.CompilerOptions
 import net.exoad.kira.compiler.CompilerTarget
@@ -107,11 +106,10 @@ fun main(args: Array<String>) {
             Diagnostics.Logging.warn("Kira", it)
             kotlin.system.exitProcess(1)
         }
-        val stdlibEntries = ProjectSources.dependencies(project, projectRoot)
-        Public.Builtin.intrinsicalStandardLibrarySources = stdlibEntries.distinct().sorted().toTypedArray()
+        val stdlibSources = ProjectSources.dependencies(project, projectRoot).distinct().sorted()
         // project.kira is typed as any code is, against the stdlib it names.
         if (project != null && projectFile != null) {
-            val findings = ProjectFile.check(projectFile, Public.Builtin.intrinsicalStandardLibrarySources.toList())
+            val findings = ProjectFile.check(projectFile, stdlibSources)
             if (findings.isNotEmpty()) {
                 findings.forEach { Diagnostics.Logging.warn("Kira", it) }
                 Diagnostics.panic("${ProjectFile.FILE} does not type: see above.")
@@ -119,12 +117,12 @@ fun main(args: Array<String>) {
         }
         val dumpSB = if (project?.emitIr != null) StringBuilder() else null
         val workspaceSources: Array<String> = ProjectSources.workspace(project, projectRoot).toTypedArray()
-        if (workspaceSources.isEmpty() && Public.Builtin.intrinsicalStandardLibrarySources.isEmpty()) {
+        if (workspaceSources.isEmpty() && stdlibSources.isEmpty()) {
             Diagnostics.panic("No source files to compile. Add .kira files to 'src' or set srcDir in project.kira.")
         }
-        val sources = arrayOf(*Public.Builtin.intrinsicalStandardLibrarySources, *workspaceSources)
+        val sources = arrayOf(*stdlibSources.toTypedArray(), *workspaceSources)
         // The file is the module: each one's name is its project's and its path's.
-        val moduleNames = ModuleNames.assign(project, projectRoot, Public.Builtin.intrinsicalStandardLibrarySources.toList(), workspaceSources.toList())
+        val moduleNames = ModuleNames.assign(project, projectRoot, stdlibSources, workspaceSources.toList())
         Diagnostics.Logging.info("Kira", "Parser: kotlin-native (KiraLexer + KiraParser)")
         dumpSB?.appendLine(
             "----------- Kira Processed Symbols Dump File -----------\nGenerated: ${Chronos.formatTimestamp()}\nTotal Source Files: ${sources.size}\nSources List: \n${
@@ -138,7 +136,7 @@ fun main(args: Array<String>) {
             dumpFile.delete()
         }
         dumpFile?.createNewFile()
-        val compilationUnit = CompilationUnit(options = CompilerOptions(target, minifyOutput))
+        val compilationUnit = CompilationUnit(options = CompilerOptions(target, minifyOutput, stdlibSources))
         for (sourceFile in sources) {
             dumpSB?.appendLine("----------- '$sourceFile' / ${sources.size} -----------")
             val file = File(sourceFile)
