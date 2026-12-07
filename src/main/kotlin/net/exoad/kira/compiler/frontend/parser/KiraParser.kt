@@ -30,15 +30,15 @@ import kotlin.properties.Delegates
  * valid grammar.
  */
 class KiraParser private constructor(
-    private val context: SourceContext,
+    internal val context: SourceContext,
 ) {
 
     /** Every name a nested type is known by here (`Outer_Inner`): its `Outer.Inner` collapsed, or its bare name renamed. */
-    private val nestedTypeNames = HashSet<String>()
+    internal val nestedTypeNames = HashSet<String>()
 
-    private val tokens: List<Token> = collapseNestedNames(context.tokens)
+    internal val tokens: List<Token> = collapseNestedNames(context.tokens)
 
-    private var buffer = TokenBuffer(tokens)
+    internal var buffer = TokenBuffer(tokens)
 
     init {
         context.astOrigins = IdentityHashMap()
@@ -51,7 +51,7 @@ class KiraParser private constructor(
      * spell. `Outer.Inner` (two type names) is that name wherever it is written; the bare `Inner`
      * inside Outer's body is too, once a first pass has found Outer's nested types.
      */
-    private fun collapseNestedNames(raw: List<Token>): List<Token> {
+    internal fun collapseNestedNames(raw: List<Token>): List<Token> {
         if (raw.none { it.type == Token.Type.S_DOT }) return raw
         val out = ArrayList<Token>(raw.size)
         var i = 0
@@ -72,22 +72,22 @@ class KiraParser private constructor(
     }
 
     /** Pass 1's finding: each type's nested types, by the enclosing type's name, bare name to its own. */
-    private val foundNested = LinkedHashMap<String, LinkedHashMap<String, String>>()
+    internal val foundNested = LinkedHashMap<String, LinkedHashMap<String, String>>()
 
     /** What pass 2 renames: [foundNested] of pass 1. */
-    private var nestedOf: Map<String, Map<String, String>> = emptyMap()
+    internal var nestedOf: Map<String, Map<String, String>> = emptyMap()
 
     /** The type bodies open at the pointer, innermost last, each by its type's name. */
-    private val openTypes = ArrayDeque<String>()
+    internal val openTypes = ArrayDeque<String>()
 
     /** Nested types parsed and waiting for the top-level statement that holds them. */
-    private val hoisted = mutableListOf<Statement>()
+    internal val hoisted = mutableListOf<Statement>()
 
     /**
      * [name] as the nested type it names from inside the open type bodies, by its first part
      * (`Corner_Mark` in Shape's body is Shape_Corner_Mark); [name] itself when none.
      */
-    private fun nestedName(name: String): String {
+    internal fun nestedName(name: String): String {
         if (nestedOf.isEmpty() || buffer.previous()?.type == Token.Type.S_DOT) return name
         val head = name.substringBefore(Symbols.UNDERSCORE.rep)
         for (open in openTypes.reversed()) nestedOf[open]?.get(head)?.let { return it + name.substring(head.length) }
@@ -101,9 +101,9 @@ class KiraParser private constructor(
      * body's brace, not an object construction. Parentheses, brackets and a
      * block reset the rule (see [withNoObjectInit]).
      */
-    private var noObjectInit = false
+    internal var noObjectInit = false
 
-    private inline fun <T> withNoObjectInit(value: Boolean, block: () -> T): T {
+    internal inline fun <T> withNoObjectInit(value: Boolean, block: () -> T): T {
         val saved = noObjectInit
         noObjectInit = value
         try {
@@ -118,7 +118,7 @@ class KiraParser private constructor(
      * PascalCase, and it holds no underscore (UPPER_SNAKE is the only place
      * the spec allows `_`, so `LIMIT_M {` is never a construction anywhere).
      */
-    private fun looksLikeTypeName(ident: String): Boolean {
+    internal fun looksLikeTypeName(ident: String): Boolean {
         return ident.isNotEmpty() && ident[0].isUpperCase() && !ident.contains(Symbols.UNDERSCORE.rep) || ident in nestedTypeNames
     }
 
@@ -136,7 +136,7 @@ class KiraParser private constructor(
     }
 
     /** Turns [context] into its AST (two passes when the file nests types). */
-    private fun parse() {
+    internal fun parse() {
         refuseSemicolon()
         parseFile()
         if (foundNested.isEmpty()) return
@@ -151,7 +151,7 @@ class KiraParser private constructor(
         parseFile()
     }
 
-    private fun parseFile() {
+    internal fun parseFile() {
         val statements = mutableListOf<ASTNode>()
         // The file is the module (no header): its name comes from where the file sits.
         val uri = context.moduleName ?: net.exoad.kira.compiler.ModuleNames.loose(context.file)
@@ -194,14 +194,14 @@ class KiraParser private constructor(
      *
      * - also performs caching on the result for the same relative
      */
-    private fun peek(k: Int = 0): Token {
+    internal fun peek(k: Int = 0): Token {
         return buffer.peek(k)
     }
 
     /**
      * Moves the pointer forward to the next token and thus "consumes" the current token
      */
-    private fun advancePointer(count: Int = 1) {
+    internal fun advancePointer(count: Int = 1) {
         buffer.advance(count)
     }
 
@@ -231,17 +231,17 @@ class KiraParser private constructor(
         return null
     }
 
-    private inline fun expectOptionalThenAdvance(token: Token.Type, ifOk: () -> Unit = { advancePointer() }) {
+    internal inline fun expectOptionalThenAdvance(token: Token.Type, ifOk: () -> Unit = { advancePointer() }) {
         if (at(token)) {
             ifOk()
         }
     }
 
-    private fun at(type: Token.Type): Boolean {
+    internal fun at(type: Token.Type): Boolean {
         return type == peek().type
     }
 
-    private fun expectModifiers(modifier: Map<Modifier, SourcePosition>?, scopes: WrappingContext) {
+    internal fun expectModifiers(modifier: Map<Modifier, SourcePosition>?, scopes: WrappingContext) {
         val r = if (modifier == null || modifier.isEmpty()) {
             null
         } else {
@@ -279,7 +279,7 @@ class KiraParser private constructor(
         }
     }
 
-    private inline fun expectThenAdvance(
+    internal inline fun expectThenAdvance(
         token: Token.Type,
         noinline onBad: (() -> Nothing)? = null,
         ifOk: () -> Unit = { advancePointer() }
@@ -391,7 +391,7 @@ class KiraParser private constructor(
         }
     }
 
-    private inline fun expectAnyOfThenAdvance(tokens: Array<Token.Type>, ifOk: () -> Unit = { advancePointer() }) {
+    internal inline fun expectAnyOfThenAdvance(tokens: Array<Token.Type>, ifOk: () -> Unit = { advancePointer() }) {
         when {
             !tokens.contains(peek().type) ->
                 Diagnostics.panic(
@@ -422,9 +422,9 @@ class KiraParser private constructor(
     }
 
     /** The column the statement (or type member) being parsed starts at. */
-    private var statementColumn = 0
+    internal var statementColumn = 0
 
-    private inline fun <T> statementAt(column: Int, block: () -> T): T {
+    internal inline fun <T> statementAt(column: Int, block: () -> T): T {
         val saved = statementColumn
         statementColumn = column
         try {
@@ -435,15 +435,15 @@ class KiraParser private constructor(
     }
 
     /** Whether the token at the pointer opens a line at or left of its statement's start: the statement ends before it. */
-    private fun endsStatementHere(): Boolean =
+    internal fun endsStatementHere(): Boolean =
         startsOnNewLine() && peek().canonicalLocation.column <= statementColumn
 
     /** [endsStatementHere] for the token [ahead] places past the pointer, against the token before it. */
-    private fun endsStatementAt(ahead: Int): Boolean =
+    internal fun endsStatementAt(ahead: Int): Boolean =
         peek(ahead).canonicalLocation.lineNumber > peek(ahead - 1).canonicalLocation.lineNumber &&
             peek(ahead).canonicalLocation.column <= statementColumn
 
-    private fun parseStatementHere(modifier: Map<Modifier, SourcePosition>?): Statement {
+    internal fun parseStatementHere(modifier: Map<Modifier, SourcePosition>?): Statement {
         if (modifier != null && modifier.isNotEmpty()) {
             return parseDeclarationStatement()
         }
@@ -493,7 +493,7 @@ class KiraParser private constructor(
         }
     }
 
-    private fun parseExpressionStatement(): Statement {
+    internal fun parseExpressionStatement(): Statement {
         val baseLocation = here()
         val expr = parseExpr()
         expectOptionalThenAdvance(Token.Type.S_SEMICOLON)
@@ -501,7 +501,7 @@ class KiraParser private constructor(
     }
 
     /** `modifiers name: identity`, an import or an alias, with the modifiers and intrinsics before it. */
-    private fun parseDeclarationStatement(): Statement {
+    internal fun parseDeclarationStatement(): Statement {
         val baseLocation = here()
         val modifiers = parseModifiers()
         refuseRemovedForm()
@@ -520,7 +520,7 @@ class KiraParser private constructor(
     /**
      * Used to parse a statement between two `{}` AKA a block.
      */
-    private fun parseStatementBlock(): List<Statement> {
+    internal fun parseStatementBlock(): List<Statement> {
         expectThenAdvance(Token.Type.S_OPEN_BRACE)
         val statements = mutableListOf<Statement>()
         functionDepth++
@@ -540,17 +540,17 @@ class KiraParser private constructor(
     // ---- block values (stage 3) --------------------------------------------------------------
 
     /** How many `?:` first arms enclose the pointer, where `name :` is the arm's end, not a declaration. */
-    private var ternaryThen = 0
+    internal var ternaryThen = 0
 
     /** `?:`'s precedence: below `||` (3), above nothing but assignment. */
-    private val ternaryLevel = 1
+    internal val ternaryLevel = 1
 
-    private fun isVoid(t: Type): Boolean = (t.identifier as? Identifier)?.value == "Void" && t.children.isEmpty()
+    internal fun isVoid(t: Type): Boolean = (t.identifier as? Identifier)?.value == "Void" && t.children.isEmpty()
 
-    private fun originOf(node: ASTNode): SourcePosition = context.astOrigins[node] ?: here()
+    internal fun originOf(node: ASTNode): SourcePosition = context.astOrigins[node] ?: here()
 
     /** A plain statement whose expression is a value: a block's value when it comes last. */
-    private fun isValueStatement(s: Statement): Boolean {
+    internal fun isValueStatement(s: Statement): Boolean {
         if (s.javaClass != Statement::class.java) return false
         val e = s.expr
         return !(e is Decl || e is AssignmentExpr || e is CompoundAssignmentExpr || e is PlaceAssignmentExpr ||
@@ -558,20 +558,20 @@ class KiraParser private constructor(
     }
 
     /** A value statement that is one inline expression, with no block of its own (if, try, lambda, `with`): a `?:` arm. */
-    private fun isSingleExpression(s: Statement): Boolean =
+    internal fun isSingleExpression(s: Statement): Boolean =
         isValueStatement(s) && s.expr !is TryExpr && s.expr !is LambdaExpr && s.expr !is WithExpr &&
             (s.expr !is IfExpr || s.expr is TernaryExpr)
 
-    private fun isSingleExpression(block: List<Statement>): Boolean = block.size == 1 && isSingleExpression(block[0])
+    internal fun isSingleExpression(block: List<Statement>): Boolean = block.size == 1 && isSingleExpression(block[0])
 
     /** An if-expression chain whose every arm is a single expression: a ternary's shape. */
-    private fun ternaryShaped(e: IfExpr): Boolean {
+    internal fun ternaryShaped(e: IfExpr): Boolean {
         if (!isSingleExpression(e.thenBranch)) return false
         val nested = e.elseBranch.singleOrNull()?.takeIf { it.javaClass == Statement::class.java }?.expr as? IfExpr
         return if (nested != null && nested !is TernaryExpr) ternaryShaped(nested) else isSingleExpression(e.elseBranch)
     }
 
-    private fun ternaryShaped(s: IfSelectionStatement): Boolean =
+    internal fun ternaryShaped(s: IfSelectionStatement): Boolean =
         isSingleExpression(s.thenStatements) && s.elseBranches.all {
             when (it) {
                 is ElseIfBranchStatement -> isSingleExpression(it.statements)
@@ -580,11 +580,11 @@ class KiraParser private constructor(
         }
 
     /** An if statement with a final `else` and only else-ifs before it: a value on every path. */
-    private fun hasFinalElse(s: IfSelectionStatement): Boolean =
+    internal fun hasFinalElse(s: IfSelectionStatement): Boolean =
         s.elseBranches.lastOrNull() is ElseBranchStatement && s.elseBranches.dropLast(1).all { it is ElseIfBranchStatement }
 
     /** The refusal of an `if` value that is a ternary's shape. */
-    private fun refuseTernaryShapedIf(at: ASTNode): Nothing {
+    internal fun refuseTernaryShapedIf(at: ASTNode): Nothing {
         Diagnostics.panic(
             "parse.if.ternary",
             "An `if` whose value is one expression per arm is written `c ? a : b`; `if` as a value is for arms that need statements.",
@@ -598,14 +598,14 @@ class KiraParser private constructor(
      * A value body (a function's or lambda's that returns something): its last expression is its
      * result, so it becomes an implicit return, through a last `if`/`else` and a last `try`/`on`.
      */
-    private fun bodyTail(block: List<Statement>): List<Statement> {
+    internal fun bodyTail(block: List<Statement>): List<Statement> {
         val last = block.lastOrNull() ?: return block
         val tail = resultOf(last)
         if (tail === last) return block
         return block.dropLast(1) + tail
     }
 
-    private fun resultOf(s: Statement): Statement {
+    internal fun resultOf(s: Statement): Statement {
         if (s is IfSelectionStatement) {
             if (!hasFinalElse(s)) return s
             if (ternaryShaped(s)) refuseTernaryShapedIf(s)
@@ -642,7 +642,7 @@ class KiraParser private constructor(
      * A value arm (an if-expression's, a try-expression's): its last statement is its value, so a
      * last `if`/`else` becomes an if-expression and a last `try`/`on` a try-expression.
      */
-    private fun valueTail(block: List<Statement>): List<Statement> {
+    internal fun valueTail(block: List<Statement>): List<Statement> {
         val last = block.lastOrNull() ?: return block
         val tail = when {
             last is IfSelectionStatement && hasFinalElse(last) -> {
@@ -660,7 +660,7 @@ class KiraParser private constructor(
     }
 
     /** `if a { } else if b { } else { }` as nested if-expressions, each arm a value arm. */
-    private fun ifValueOf(s: IfSelectionStatement): IfExpr {
+    internal fun ifValueOf(s: IfSelectionStatement): IfExpr {
         fun rest(i: Int): List<Statement> = when (val b = s.elseBranches[i]) {
             is ElseBranchStatement -> valueTail(b.statements)
             is ElseIfBranchStatement -> {
@@ -671,15 +671,15 @@ class KiraParser private constructor(
         return putOrigin(IfExpr(s.expr, valueTail(s.thenStatements), rest(0)), originOf(s))
     }
 
-    private fun tryValueOf(e: TryExpr): TryExpr =
+    internal fun tryValueOf(e: TryExpr): TryExpr =
         putOrigin(TryExpr(valueTail(e.tryBlock), e.exceptionName, e.exceptionType, valueTail(e.handlerBlock), isValue = true), originOf(e))
 
     /** How many statement blocks enclose the pointer: none at the top level and in a type body. */
-    private var functionDepth = 0
+    internal var functionDepth = 0
 
-    private fun atTopLevel(): Boolean = typeBodyDepth == 0 && functionDepth == 0
+    internal fun atTopLevel(): Boolean = typeBodyDepth == 0 && functionDepth == 0
 
-    private val declarationStarters = setOf(
+    internal val declarationStarters = setOf(
         Token.Type.IDENTIFIER,
         Token.Type.INTRINSIC_IDENTIFIER,
     )
@@ -690,7 +690,7 @@ class KiraParser private constructor(
      * a bare `@_extern("cname")` line compiled to a stray `"cname";`
      * statement, because its parentheses were read as an expression.
      */
-    private fun expectMarkedDeclarationFollows() {
+    internal fun expectMarkedDeclarationFollows() {
         val marks = pendingIntrinsicExprs ?: return
         if (peek().type in declarationStarters) {
             return
@@ -709,7 +709,7 @@ class KiraParser private constructor(
     // ---- the clean dialect's declarations ------------------------------------------------------
 
     /** The words the clean dialect removed, each with what replaces it. */
-    private val removedWords = mapOf(
+    internal val removedWords = mapOf(
         "class" to "a type is 'Name: Parent { }', and 'Name: Any { }' with no parent",
         "trait" to "a type is 'Name: Parent { }'; a stateless type that a type lists as a parent is a trait",
         "struct" to "a value type is 'Name: Struct { }'",
@@ -726,7 +726,7 @@ class KiraParser private constructor(
     )
 
     /** A written `;` anywhere in the file: refused before parsing, with its line in [removedWords]. */
-    private fun refuseSemicolon() {
+    internal fun refuseSemicolon() {
         val semi = tokens.firstOrNull { it.type == Token.Type.S_SEMICOLON && it.content == Symbols.STATEMENT_DELIMITER.rep.toString() } ?: return
         Diagnostics.panic(
             "parse.removed",
@@ -738,7 +738,7 @@ class KiraParser private constructor(
     }
 
     /** A form of the old dialect at the pointer: refused, naming the form that replaces it. */
-    private fun refuseRemovedForm() {
+    internal fun refuseRemovedForm() {
         if (!at(Token.Type.IDENTIFIER)) return
         val word = peek().content
         val help = removedWords[word] ?: return
@@ -765,17 +765,17 @@ class KiraParser private constructor(
     // ---- stage 4: Mutable<> -------------------------------------------------------------------
 
     /** `mut` at [at] refused, with what replaces it there ([help]). */
-    private fun refuseMut(at: SourcePosition, help: String): Nothing {
+    internal fun refuseMut(at: SourcePosition, help: String): Nothing {
         Diagnostics.panic("parse.removed", "'mut' is not part of Kira any more: $help.", location = at, selectorLength = 3, context = context)
     }
 
     /** A written `mut` among [modifiers], refused as [refuseMut] does; none, nothing. */
-    private fun refuseMut(modifiers: Map<Modifier, SourcePosition>?, help: String) {
+    internal fun refuseMut(modifiers: Map<Modifier, SourcePosition>?, help: String) {
         modifiers?.get(Modifier.MUTABLE)?.let { refuseMut(it, help) }
     }
 
     /** The `T` of a `Mutable<T>` as written (never qualified), or null; a `Mutable` of no or two types is refused. */
-    private fun mutableInner(t: Type): Type? {
+    internal fun mutableInner(t: Type): Type? {
         val id = t.identifier as? Identifier ?: return null
         if (id is QualifiedIdentifier || id is IntrinsicExpr || id.value != MUTABLE_AXIOM) return null
         if (t.children.size != 1 || t.constraint != null) {
@@ -801,7 +801,7 @@ class KiraParser private constructor(
     }
 
     /** A parameter's `Mutable<T>` at [at], refused: a parameter is never Mutable. */
-    private fun refuseMutableParam(t: Type, at: SourcePosition) {
+    internal fun refuseMutableParam(t: Type, at: SourcePosition) {
         if (mutableInner(t) == null) return
         Diagnostics.panic(
             "parse.mutable.param",
@@ -814,7 +814,7 @@ class KiraParser private constructor(
     }
 
     /** `fx(x: T) R { }` or `fx() R { }` at the pointer: the old lambda. */
-    private fun startsOldLambda(): Boolean {
+    internal fun startsOldLambda(): Boolean {
         if (peek(1).type != Token.Type.S_OPEN_PARENTHESIS) return false
         return when (peek(2).type) {
             Token.Type.S_CLOSE_PARENTHESIS -> peek(3).type == Token.Type.IDENTIFIER
@@ -825,7 +825,7 @@ class KiraParser private constructor(
     }
 
     /** `name: ...`, `name<T>: ...` or an operator's `@_op_add_: ...` at the pointer. */
-    private fun startsDeclaration(): Boolean {
+    internal fun startsDeclaration(): Boolean {
         val named = at(Token.Type.IDENTIFIER) ||
             (at(Token.Type.INTRINSIC_IDENTIFIER) && OperatorIntrinsics.isOperatorName(peek().content))
         if (!named) return false
@@ -837,7 +837,7 @@ class KiraParser private constructor(
     }
 
     /** `a.b.c as name` (an import) or `Type<A> as Name<A>` (an alias) at the pointer. */
-    private fun startsImportOrAlias(): Boolean {
+    internal fun startsImportOrAlias(): Boolean {
         if (!at(Token.Type.IDENTIFIER)) return false
         var i = 0
         while (peek(i + 1).type == Token.Type.S_DOT && peek(i + 2).type == Token.Type.IDENTIFIER) {
@@ -854,7 +854,7 @@ class KiraParser private constructor(
      * `a.b as name` (an import) or `Type<A> as Name<A>` (an alias) inside a body, where a cast
      * names a type: both are top-level only, so refused here.
      */
-    private fun refuseNestedImport() {
+    internal fun refuseNestedImport() {
         if (!at(Token.Type.IDENTIFIER)) return
         var i = 0
         while (peek(i + 1).type == Token.Type.S_DOT && peek(i + 2).type == Token.Type.IDENTIFIER) {
@@ -884,10 +884,10 @@ class KiraParser private constructor(
      * underscore, and a lowercase letter or a lone capital: `Url`, `K`, `V2`) is a type's, unless
      * `= value` follows; capitals (`URL`, `MAX_SIZE`) are a constant's, and camelCase a value's.
      */
-    private fun isTypeName(name: String): Boolean = isPlainTypeName(name) || name in nestedTypeNames
+    internal fun isTypeName(name: String): Boolean = isPlainTypeName(name) || name in nestedTypeNames
 
     /** [isTypeName] as a source spells it: no nested type's name. */
-    private fun isPlainTypeName(name: String): Boolean =
+    internal fun isPlainTypeName(name: String): Boolean =
         name.isNotEmpty() && name[0].isUpperCase() && !name.contains(Symbols.UNDERSCORE.rep) &&
             (name.any { it.isLowerCase() } || name.drop(1).all { it.isDigit() })
 
@@ -895,7 +895,7 @@ class KiraParser private constructor(
      * At the `{` after `Name: T` of a PascalCase name: whether it holds a value on its line (`N: Size { 4 }`, `A: V2 { V2 { 1 } }`)
      * where a type's body would hold members: a value starts on the brace's line, and is no `}`, modifier, `name:` or declaration marker.
      */
-    private fun holdsValueInBraces(): Boolean {
+    internal fun holdsValueInBraces(): Boolean {
         if (!at(Token.Type.S_OPEN_BRACE) || startsOnNewLine()) return false
         val first = peek(1)
         if (first.type == Token.Type.S_CLOSE_BRACE || first.type == Token.Type.K_INITIALLY || first.content == "finally" || first.canonicalLocation.lineNumber != peek().canonicalLocation.lineNumber || opensMembers()) return false
@@ -903,7 +903,7 @@ class KiraParser private constructor(
     }
 
     /** `c: Cfg { }` or `URL: Any { }`: a body or a parent list after a name no type has. */
-    private fun refuseValueShapedType(name: Identifier, first: Type, origin: SourcePosition): Nothing {
+    internal fun refuseValueShapedType(name: Identifier, first: Type, origin: SourcePosition): Nothing {
         val identity = net.exoad.kira.compiler.analysis.types.KiraUnparser.type(first)
         val message = if (name.value.first().isUpperCase()) {
             val pascal = name.value.split(Symbols.UNDERSCORE.rep).joinToString("") { it.lowercase().replaceFirstChar { c -> c.uppercase() } }
@@ -922,7 +922,7 @@ class KiraParser private constructor(
      * `kira.math as math` imports a module, `kira.math.sqrt as sqrt` one of its names (both only
      * at the top level), and `T2<A, B> as Pair<A, B>` aliases a type: the existing thing first.
      */
-    private fun parseImportOrAlias(modifiers: Map<Modifier, SourcePosition>, origin: SourcePosition): Statement {
+    internal fun parseImportOrAlias(modifiers: Map<Modifier, SourcePosition>, origin: SourcePosition): Statement {
         var i = 0
         val segments = mutableListOf(peek().content)
         while (peek(i + 1).type == Token.Type.S_DOT && peek(i + 2).type == Token.Type.IDENTIFIER) {
@@ -974,7 +974,7 @@ class KiraParser private constructor(
      * A variable of function type is `name: Fx<T1<A>, R> { f }`: after a signature a `{` is a body.
      * The old `name: T = v` is refused with the braces form ([refuseOldInit]).
      */
-    private fun parseDeclaration(modifiers: Map<Modifier, SourcePosition>?): Expr {
+    internal fun parseDeclaration(modifiers: Map<Modifier, SourcePosition>?): Expr {
         val origin = here()
         val marks = pendingIntrinsicExprs
         val isOperator = at(Token.Type.INTRINSIC_IDENTIFIER)
@@ -1041,7 +1041,7 @@ class KiraParser private constructor(
     }
 
     /** After `name<T>:` at a `(`: the parameters and result, then a body, `= value`, or neither (a slot). */
-    private fun parseFunctionRest(
+    internal fun parseFunctionRest(
         origin: SourcePosition,
         name: Expr,
         generics: List<Type>,
@@ -1089,7 +1089,7 @@ class KiraParser private constructor(
     }
 
     /** `Fx<TupleN<params>, ret>` for a parameter list written as a function type. */
-    private fun functionTypeOf(params: List<FunctionDeclParameterExpr>, ret: Type, at: SourcePosition): Type {
+    internal fun functionTypeOf(params: List<FunctionDeclParameterExpr>, ret: Type, at: SourcePosition): Type {
         params.firstOrNull { it.defaultValue != null }?.let {
             Diagnostics.panic(
                 "parse.fxtype.default",
@@ -1105,7 +1105,7 @@ class KiraParser private constructor(
     }
 
     /** `(a: T, b: U) R` in a type position: the function type `Fx<T2<T, U>, R>`. */
-    private fun parseFunctionType(namesOptional: Boolean = false): Type {
+    internal fun parseFunctionType(namesOptional: Boolean = false): Type {
         val at = here()
         expectThenAdvance(Token.Type.S_OPEN_PARENTHESIS)
         val args = mutableListOf<Type>()
@@ -1137,7 +1137,7 @@ class KiraParser private constructor(
      * (a struct); `Any`, the root, names no parent. Whether a stateless type is a trait is
      * decided once every file is read (TypeRoles): one that a type lists as a parent is.
      */
-    private fun parseTypeDecl(
+    internal fun parseTypeDecl(
         origin: SourcePosition,
         name: Identifier,
         generics: List<Type>,
@@ -1229,41 +1229,41 @@ class KiraParser private constructor(
         return putOrigin(decl, origin)
     }
 
-    private fun isRoot(t: Type, root: String): Boolean = (t.identifier as? Identifier)?.value == root && t.children.isEmpty()
+    internal fun isRoot(t: Type, root: String): Boolean = (t.identifier as? Identifier)?.value == root && t.children.isEmpty()
 
     companion object {
         /** Parses [context]'s tokens into its AST: the one entry to the parser. */
         fun parse(context: SourceContext) = KiraParser(context).parse()
 
         /** The root every type has; as a parent it names none. */
-        private const val ANY_ROOT = "Any"
+        internal const val ANY_ROOT = "Any"
 
         /** The parent that makes a type a value type, a struct: immutable, never Mutable. */
-        private const val STRUCT_ROOT = "Struct"
+        internal const val STRUCT_ROOT = "Struct"
 
         /** The one wrapper (stage 4): `x: Mutable<T>` a binding that changes, `T: Mutable<P>` a type whose values do. */
-        private const val MUTABLE_AXIOM = "Mutable"
+        internal const val MUTABLE_AXIOM = "Mutable"
 
-        private const val MUT_BINDING = "a binding that changes is 'name: Mutable<T>'"
-        private const val MUT_FUNCTION = "any function of a Mutable type may change it: declare the type 'Name: Mutable<Parent>'"
-        private const val MUT_PARAM = "a parameter is never Mutable, and a Mutable type's value is shared, so its changes reach the caller"
-        private const val MUT_ARG = "pass the value itself: a Mutable type's value is shared with the callee"
-        private const val MUT_TYPE = "a type whose values change is 'Name: Mutable<Parent>'"
-        private const val MUT_TYPE_ARG = "a type argument is never Mutable, and a Mutable type's value is shared wherever it is held"
+        internal const val MUT_BINDING = "a binding that changes is 'name: Mutable<T>'"
+        internal const val MUT_FUNCTION = "any function of a Mutable type may change it: declare the type 'Name: Mutable<Parent>'"
+        internal const val MUT_PARAM = "a parameter is never Mutable, and a Mutable type's value is shared, so its changes reach the caller"
+        internal const val MUT_ARG = "pass the value itself: a Mutable type's value is shared with the callee"
+        internal const val MUT_TYPE = "a type whose values change is 'Name: Mutable<Parent>'"
+        internal const val MUT_TYPE_ARG = "a type argument is never Mutable, and a Mutable type's value is shared wherever it is held"
     }
 
     /** [holdsTypes]: types nested in it, which count as what it adds. */
-    private class TypeBody(
+    internal class TypeBody(
         val members: List<FirstClassDecl>,
         val initially: List<Statement>?,
         val holdsTypes: Boolean = false,
     )
 
     /** How many type bodies enclose the pointer; `override` needs one. */
-    private var typeBodyDepth = 0
+    internal var typeBodyDepth = 0
 
     /** The `{ ... }` of a type: fields, functions and at most one `initially { }`. */
-    private fun parseTypeBody(): TypeBody {
+    internal fun parseTypeBody(): TypeBody {
         expectThenAdvance(Token.Type.S_OPEN_BRACE)
         val members = mutableListOf<FirstClassDecl>()
         var initially: List<Statement>? = null
@@ -1382,7 +1382,7 @@ class KiraParser private constructor(
     }
 
     /** `NAME: TYPE in EXPR { body }` after the keyword [leading] (`while`, or the removed `for` of the rewrite tools). */
-    private fun parseInIteration(origin: SourcePosition, leading: Token.Type): Statement {
+    internal fun parseInIteration(origin: SourcePosition, leading: Token.Type): Statement {
         expectThenAdvance(leading)
         val hasParens = leading == Token.Type.K_FOR && at(Token.Type.S_OPEN_PARENTHESIS)
         if (hasParens) expectThenAdvance(Token.Type.S_OPEN_PARENTHESIS)
@@ -1407,11 +1407,11 @@ class KiraParser private constructor(
      * `if (x) {` both parse. Measured before the rule: `if x < LIMIT {` failed
      * and `if x < (LIMIT) {` parsed.
      */
-    private fun parseConditionHead(): Expr {
+    internal fun parseConditionHead(): Expr {
         return withNoObjectInit(true) { parseExpr() }
     }
 
-    private fun parseParentheticalConditionExpr(leading: Token.Type): Expr {
+    internal fun parseParentheticalConditionExpr(leading: Token.Type): Expr {
         expectThenAdvance(leading)
         return parseConditionHead()
     }
@@ -1456,7 +1456,7 @@ class KiraParser private constructor(
     }
 
     // handles special cases with closing angle which are not tokenized together during the lexer (we use angle brackets for generics smh)
-    private fun tryBinaryOps(peekOffset: Int = 0): Array<Token.Type>? {
+    internal fun tryBinaryOps(peekOffset: Int = 0): Array<Token.Type>? {
         return tryInOrder(
             arrayOf(
                 arrayOf(Token.Type.S_CLOSE_ANGLE, Token.Type.S_CLOSE_ANGLE, Token.Type.S_CLOSE_ANGLE),
@@ -1526,7 +1526,7 @@ class KiraParser private constructor(
      * `cond ? a : b` after [condition], the pointer on `?`: below every binary operator, the
      * second arm right-associative (`a ? b : c ? d : e`), a `?:` in the first arm parenthesized.
      */
-    private fun parseTernary(condition: Expr): Expr {
+    internal fun parseTernary(condition: Expr): Expr {
         advancePointer()
         val yesAt = here()
         ternaryThen++
@@ -1571,7 +1571,7 @@ class KiraParser private constructor(
     }
 
     /** `operand as Type`, with the pointer just past the `as` at [asAt]. */
-    private fun castOf(operand: Expr, origin: SourcePosition, asAt: SourcePosition): Expr {
+    internal fun castOf(operand: Expr, origin: SourcePosition, asAt: SourcePosition): Expr {
         if (at(Token.Type.IDENTIFIER) && peek(1).type == Token.Type.S_OPEN_ANGLE && typeArgumentsEnd(1) == null) {
             val type = peek().content
             Diagnostics.panic(
@@ -1587,7 +1587,7 @@ class KiraParser private constructor(
     }
 
     /** `x is T` at the pointer, refused. */
-    private fun refuseIs() {
+    internal fun refuseIs() {
         if (!at(Token.Type.IDENTIFIER) || peek().content != "is") return
         if (peek(1).type != Token.Type.IDENTIFIER && peek(1).type != Token.Type.S_OPEN_PARENTHESIS) return
         Diagnostics.panic(
@@ -1600,7 +1600,7 @@ class KiraParser private constructor(
     }
 
     /** Types are PascalCase with a lowercase letter; UPPER_SNAKE (and one capital) are values (the split-case rule). */
-    private fun isIdentitySpelling(name: String): Boolean =
+    internal fun isIdentitySpelling(name: String): Boolean =
         name.firstOrNull()?.isUpperCase() == true && name.any { it.isLowerCase() } && !name.contains(Symbols.UNDERSCORE.rep) || name in nestedTypeNames
 
     /**
@@ -1608,7 +1608,7 @@ class KiraParser private constructor(
      * equality: `Circle`, `Box<Int32>`, `shapes.Circle`, or a function shape `(Int32) Int32`.
      * `Str.of(b)` and `Circle(...)` stay values.
      */
-    private fun startsIdentity(): Boolean = when (peek().type) {
+    internal fun startsIdentity(): Boolean = when (peek().type) {
         Token.Type.IDENTIFIER -> {
             val name = peek().content
             val open = setOf(Token.Type.S_DOT, Token.Type.S_OPEN_PARENTHESIS)
@@ -1629,14 +1629,14 @@ class KiraParser private constructor(
     }
 
     /** The identity [startsIdentity] saw. */
-    private fun parseIdentity(): Type =
+    internal fun parseIdentity(): Type =
         if (at(Token.Type.S_OPEN_PARENTHESIS)) parseFunctionType(namesOptional = true) else parseType()
 
     /**
      * The test block after an identity (stage 3b), `{ status == 200, ok }`, its checks ANDed; null with no brace.
      * In a bare condition the brace is the body's unless the condition goes on after it: `if r == Reply { ok } { ... }`.
      */
-    private fun parseTestBlock(): List<Expr>? {
+    internal fun parseTestBlock(): List<Expr>? {
         if (!at(Token.Type.S_OPEN_BRACE) || (noObjectInit && !conditionGoesOn())) return null
         val open = here()
         advancePointer()
@@ -1670,7 +1670,7 @@ class KiraParser private constructor(
      * Whether the block opening at the pointer is followed by a `{`, `&&`, `||` or `?`: none can
      * follow an if's or while's body, so the block is a test block in the condition.
      */
-    private fun conditionGoesOn(): Boolean {
+    internal fun conditionGoesOn(): Boolean {
         var depth = 0
         var i = 0
         while (true) {
@@ -1684,9 +1684,9 @@ class KiraParser private constructor(
         }
     }
 
-    private val conditionTokens = setOf(Token.Type.S_OPEN_BRACE, Token.Type.OP_CMP_AND, Token.Type.OP_CMP_OR, Token.Type.S_QUESTION_MARK)
+    internal val conditionTokens = setOf(Token.Type.S_OPEN_BRACE, Token.Type.OP_CMP_AND, Token.Type.OP_CMP_OR, Token.Type.S_QUESTION_MARK)
 
-    private fun refuseAssignInTest(at: SourcePosition, name: String?): Nothing = Diagnostics.panic(
+    internal fun refuseAssignInTest(at: SourcePosition, name: String?): Nothing = Diagnostics.panic(
         "parse.test.assign",
         "A test block tests, so it never assigns: write '${name ?: "x"} == value'. " +
             "'{ ${name ?: "x"} = value }' builds a value; to compare with one, put the construction in parentheses: 'v == (T { ... })'.",
@@ -1696,7 +1696,7 @@ class KiraParser private constructor(
     )
 
     /** A bare name compared with `==` or `!=` (or tested against an identity), unparenthesized: a test's spelling (stage 3b). */
-    private fun isTestShaped(e: Expr): Boolean = e !in context.astParenthesized && when (e) {
+    internal fun isTestShaped(e: Expr): Boolean = e !in context.astParenthesized && when (e) {
         is BinaryExpr -> (e.operator == BinaryOp.EQUALS || e.operator == BinaryOp.NOT_EQUAL) && e.leftExpr is Identifier &&
             e.leftExpr !in context.astParenthesized
         is TypeCheckExpr -> e.value is Identifier && e.value !in context.astParenthesized
@@ -1704,7 +1704,7 @@ class KiraParser private constructor(
     }
 
     /** A test where a value is built, a construction's argument or a `with` block's statement: refused with the spellings that build and that test. */
-    private fun refuseTestInBuild(e: Expr, where: String, builds: String) {
+    internal fun refuseTestInBuild(e: Expr, where: String, builds: String) {
         if (!isTestShaped(e)) return
         val name = ((e as? BinaryExpr)?.leftExpr ?: (e as TypeCheckExpr).value) as Identifier
         val op = if ((e as? BinaryExpr)?.operator == BinaryOp.NOT_EQUAL || (e as? TypeCheckExpr)?.negated == true) "!=" else "=="
@@ -1725,7 +1725,7 @@ class KiraParser private constructor(
      * [AssignmentExpr] and [CompoundAssignmentExpr]. Only the outermost
      * expression (precedence 0) can be an assignment.
      */
-    private fun tryParsePlaceAssignment(left: Expr, origin: SourcePosition): Expr? {
+    internal fun tryParsePlaceAssignment(left: Expr, origin: SourcePosition): Expr? {
         if (left !is MemberAccessExpr && left !is ArrayIndexExpr) {
             return null
         }
@@ -1742,7 +1742,7 @@ class KiraParser private constructor(
         return putOrigin(PlaceAssignmentExpr(left, op, value), origin)
     }
 
-    private fun parsePostfix(baseExpr: Expr): Expr {
+    internal fun parsePostfix(baseExpr: Expr): Expr {
         var expr = baseExpr
         while (true) {
             if (endsStatementHere()) break
@@ -1800,11 +1800,11 @@ class KiraParser private constructor(
     }
 
     /** `foo<T>(...)`, not a comparison: type arguments at the pointer, then `(`; no `:` (`c ? a < b : d > (e)`). */
-    private fun looksLikeGenericCall(): Boolean =
+    internal fun looksLikeGenericCall(): Boolean =
         typeArgumentsEnd(0)?.let { end -> peek(end + 1).type == Token.Type.S_OPEN_PARENTHESIS && (1 until end).none { peek(it).type == Token.Type.S_COLON } } ?: false
 
     /** The offset of the `>` closing the `<` at [start], when every token between can be part of a type argument. */
-    private fun typeArgumentsEnd(start: Int): Int? {
+    internal fun typeArgumentsEnd(start: Int): Int? {
         if (peek(start).type != Token.Type.S_OPEN_ANGLE) {
             return null
         }
@@ -1821,7 +1821,7 @@ class KiraParser private constructor(
         }
     }
 
-    private val typeArgumentTokens = setOf(
+    internal val typeArgumentTokens = setOf(
         Token.Type.IDENTIFIER,
         Token.Type.S_COMMA,
         Token.Type.L_INTEGER,
@@ -1831,7 +1831,7 @@ class KiraParser private constructor(
     )
 
     /** Parse `<T, U>` type-argument list; pointer must be on `<`. */
-    private fun parseTypeArgumentList(): List<Type> {
+    internal fun parseTypeArgumentList(): List<Type> {
         expectThenAdvance(Token.Type.S_OPEN_ANGLE)
         val args = mutableListOf<Type>()
         while (!at(Token.Type.S_CLOSE_ANGLE) && !at(Token.Type.S_EOF)) {
@@ -1844,7 +1844,7 @@ class KiraParser private constructor(
         return args
     }
 
-    private fun parsePrimaryOrUnaryExpr(): Expr {
+    internal fun parsePrimaryOrUnaryExpr(): Expr {
         return when {
             UnaryOp.byTokenTypeMaybe(peek().type) != null -> parseUnaryExpr()
             else -> parsePrimaryExpr(null)
@@ -2031,7 +2031,7 @@ class KiraParser private constructor(
      * `else if` nests another [IfExpr] as the single else statement. Each arm is a value
      * arm ([valueTail]); a chain whose every arm is one expression is a ternary's, and refused.
      */
-    private fun parseIfExpr(nested: Boolean = false): Expr {
+    internal fun parseIfExpr(nested: Boolean = false): Expr {
         val origin = here()
         expectThenAdvance(Token.Type.K_IF)
         val condition = parseConditionHead()
@@ -2059,7 +2059,7 @@ class KiraParser private constructor(
     }
 
     /** `try { a } on e: Str { b }` where a value goes: both blocks are value arms, and the `on` is required. */
-    private fun parseTryValue(): Expr {
+    internal fun parseTryValue(): Expr {
         val origin = here()
         val e = (parseTryStatement().expr as TryExpr)
         if (e.exceptionName == null) {
@@ -2075,7 +2075,7 @@ class KiraParser private constructor(
     }
 
     /** `shapes.Impl {` or `shapes.Box<T> {` at the pointer, outside a bare condition head: a construction. */
-    private fun startsQualifiedConstruction(): Boolean {
+    internal fun startsQualifiedConstruction(): Boolean {
         if (noObjectInit || !peek().content.first().isLowerCase()) return false
         if (peek(1).type != Token.Type.S_DOT || peek(2).type != Token.Type.IDENTIFIER || !looksLikeTypeName(peek(2).content)) return false
         return when (peek(3).type) {
@@ -2086,7 +2086,7 @@ class KiraParser private constructor(
     }
 
     /** `(params) Ret { body }` in expression position: a lambda. */
-    private fun parseLambdaExpr(): Expr {
+    internal fun parseLambdaExpr(): Expr {
         val origin = here()
         val params = parseFunctionDeclParameters()
         val returnType = parseType()
@@ -2095,13 +2095,13 @@ class KiraParser private constructor(
     }
 
     /** Whether the token at the pointer is on a later line than the one before it. */
-    private fun startsOnNewLine(): Boolean {
+    internal fun startsOnNewLine(): Boolean {
         val prev = buffer.previous() ?: return true
         return peek().canonicalLocation.lineNumber > prev.canonicalLocation.lineNumber
     }
 
     /** `()` or `(name:` or `(mut` at the pointer: a lambda's parameters, never a parenthesized value. */
-    private fun startsLambda(): Boolean = when (peek(1).type) {
+    internal fun startsLambda(): Boolean = when (peek(1).type) {
         Token.Type.S_CLOSE_PARENTHESIS, Token.Type.K_MODIFIER_MUTABLE -> true
         Token.Type.IDENTIFIER -> peek(2).type == Token.Type.S_COLON
         else -> false
@@ -2135,7 +2135,7 @@ class KiraParser private constructor(
      * `receiver with { ... }`: a block that spans lines, as every block does. In a bare condition
      * head its brace would be the body's, so a `with` there is refused.
      */
-    private fun parseWithExpr(receiver: Expr): Expr {
+    internal fun parseWithExpr(receiver: Expr): Expr {
         val origin = context.astOrigins[receiver] ?: here()
         if (noObjectInit) {
             Diagnostics.panic(
@@ -2175,7 +2175,7 @@ class KiraParser private constructor(
         return putOrigin(WithExpr(receiver, statements), origin)
     }
 
-    private fun oneLineWith(at: Int): Nothing = Diagnostics.panic(
+    internal fun oneLineWith(at: Int): Nothing = Diagnostics.panic(
         "parse.with.one-line",
         "A `with` block spans lines, as every block does: its statements go on the lines after `{`, and `}` on a line of its own.",
         location = peek(at).canonicalLocation,
@@ -2183,7 +2183,7 @@ class KiraParser private constructor(
         context = context
     )
 
-    private fun parseFunctionCallExpr(): FunctionCallExpr {
+    internal fun parseFunctionCallExpr(): FunctionCallExpr {
         val origin = here()
         var identifier by Delegates.notNull<Expr>()
         if (at(Token.Type.INTRINSIC_IDENTIFIER)) {
@@ -2267,7 +2267,7 @@ class KiraParser private constructor(
         return parameters
     }
 
-    private fun parseFunctionCallParameter(): Pair<List<FunctionCallNamedParameterExpr>, List<FunctionCallPositionalParameterExpr>> {
+    internal fun parseFunctionCallParameter(): Pair<List<FunctionCallNamedParameterExpr>, List<FunctionCallPositionalParameterExpr>> {
         val named = mutableListOf<FunctionCallNamedParameterExpr>()
         val positional = mutableListOf<FunctionCallPositionalParameterExpr>()
         var positionalIndex = 0
@@ -2335,7 +2335,7 @@ class KiraParser private constructor(
     }
 
 
-    private fun parseIdentifierExpr(modifier: Map<Modifier, SourcePosition>?): Expr {
+    internal fun parseIdentifierExpr(modifier: Map<Modifier, SourcePosition>?): Expr {
         // Compound assignment: >>= / >>>= are multi-token (angle brackets are
         // shared with generics), the rest are single OP_ASSIGN_* tokens. All of
         // them must route here; parseExpr would otherwise read `a += b` as a
@@ -2353,7 +2353,7 @@ class KiraParser private constructor(
         }
     }
 
-    private val compoundAssignmentTokenTypes = setOf(
+    internal val compoundAssignmentTokenTypes = setOf(
         Token.Type.OP_ASSIGN_MUL,
         Token.Type.OP_ASSIGN_DIV,
         Token.Type.OP_ASSIGN_ADD,
@@ -2416,7 +2416,7 @@ class KiraParser private constructor(
      * variable, field or enum member), never of a type, function, parameter
      * or type-parameter name. The lexer already rejected every other shape.
      */
-    private fun expectConventionalName(name: String, location: SourcePosition, what: String, convention: String) {
+    internal fun expectConventionalName(name: String, location: SourcePosition, what: String, convention: String) {
         if (!name.contains(Symbols.UNDERSCORE.rep) || name in nestedTypeNames) {
             return
         }
@@ -2431,103 +2431,22 @@ class KiraParser private constructor(
     }
 
     /** The spec's constant shape, as the lexer knows it: `^[A-Z][A-Z0-9_]*$`. */
-    private val upperSnakeCase = Regex("[A-Z][A-Z0-9_]*")
+    internal val upperSnakeCase = Regex("[A-Z][A-Z0-9_]*")
 
-    private fun expectConventionalTypeName(type: Type, location: SourcePosition, what: String) {
+    internal fun expectConventionalTypeName(type: Type, location: SourcePosition, what: String) {
         val name = (type.identifier as? Identifier)?.value ?: return
         expectConventionalName(name, location, what, "PascalCase")
     }
 
 
-    fun parseStringLiteral(): StringLiteral {
-        val token = peek()
-        val origin = here()
-        expectThenAdvance(Token.Type.L_STRING)
-        return putOrigin(StringLiteral(decodeStringEscapes(token)), origin)
-    }
 
     /**
      * `"text ${expr} text"` (spec String Interpolation). The lexer hands over
      * HEAD expr (PART expr)* TAIL; each text piece is decoded like a plain
      * string (so `\$` is a literal dollar) and empty pieces are dropped.
      */
-    private fun parseInterpolatedStringLiteral(): InterpolatedStringLiteral {
-        val origin = here()
-        val parts = mutableListOf<InterpolationPart>()
-        fun addText(token: Token) {
-            val text = decodeStringEscapes(token)
-            if (text.isNotEmpty()) {
-                parts.add(InterpolationPart.Text(text))
-            }
-        }
-        val head = peek()
-        expectThenAdvance(Token.Type.L_STRING_HEAD)
-        addText(head)
-        while (true) {
-            parts.add(InterpolationPart.Hole(withNoObjectInit(false) { parseExpr() }))
-            val piece = peek()
-            when (piece.type) {
-                Token.Type.L_STRING_PART -> {
-                    advancePointer()
-                    addText(piece)
-                }
-
-                Token.Type.L_STRING_TAIL -> {
-                    advancePointer()
-                    addText(piece)
-                    break
-                }
-
-                else -> Diagnostics.panic(
-                    "KiraParser::parseInterpolatedStringLiteral",
-                    "Expected the string to continue after the '\${' hole, but got " +
-                        "${EnglishUtils.prependIndefiniteArticle(piece.type.diagnosticsName())}.\n\n" +
-                        "Help: a hole holds one expression; close it with '}'.",
-                    location = piece.canonicalLocation,
-                    selectorLength = max(1, piece.content.length),
-                    context = context
-                )
-            }
-        }
-        return putOrigin(InterpolatedStringLiteral(parts), origin)
-    }
 
     /** `'c'` (design D3): one byte, with the escapes `\n \t \r \\ \' \0`. */
-    fun parseCharLiteral(): CharLiteral {
-        val token = peek()
-        val origin = here()
-        expectThenAdvance(Token.Type.L_CHAR)
-        val raw = token.content
-        val value = if (raw.startsWith("\\")) {
-            when (raw.getOrNull(1)) {
-                'n' -> '\n'.code
-                't' -> '\t'.code
-                'r' -> '\r'.code
-                '\\' -> '\\'.code
-                '\'' -> '\''.code
-                '0' -> 0
-                else -> Diagnostics.panic(
-                    "KiraParser::parseCharLiteral",
-                    "Unknown escape sequence '$raw' in a Char literal. Kira knows \\n, \\t, \\r, \\\\, \\' and \\0.",
-                    location = token.canonicalLocation,
-                    selectorLength = raw.length + 2,
-                    context = context
-                )
-            }
-        } else {
-            raw.single().code
-        }
-        if (value > 255) {
-            Diagnostics.panic(
-                "KiraParser::parseCharLiteral",
-                "A Char is one byte (0..255); '$raw' is code point $value.",
-                location = token.canonicalLocation,
-                selectorLength = raw.length + 2,
-                context = context
-            )
-        }
-        return putOrigin(CharLiteral(value), origin)
-    }
 
     /**
      * Turn the lexer's raw string body into the characters it denotes. The
@@ -2535,138 +2454,12 @@ class KiraParser private constructor(
      * them for its own language. The escapes are the spec's: `\n \t \r \\ \"`,
      * `\$` (a literal dollar) and `\uXXXX`.
      */
-    private fun decodeStringEscapes(token: Token): String {
-        val raw = token.content
-        if (!raw.contains('\\')) {
-            return raw
-        }
-        val sb = StringBuilder(raw.length)
-        var i = 0
-        while (i < raw.length) {
-            val c = raw[i]
-            if (c != '\\') {
-                sb.append(c)
-                i++
-                continue
-            }
-            val next = raw.getOrNull(i + 1)
-            if (next == 'u') {
-                // `\uXXXX`: four hex digits of a code point of the Basic Multilingual Plane, never half a
-                // surrogate pair, nor U+0000, which would end a C++ Str's text.
-                val hex = raw.substring(i + 2, minOf(i + 6, raw.length))
-                val code = hex.takeIf { it.length == 4 && it.all { h -> h in '0'..'9' || h.lowercaseChar() in 'a'..'f' } }?.toInt(16)
-                if (code == null || code == 0 || code in 0xD800..0xDFFF) {
-                    Diagnostics.panic(
-                        "KiraParser::parseStringLiteral",
-                        "The escape '\\u' in a string literal takes four hex digits of a code point other than 0000 and D800..DFFF, as in \\u00e9.",
-                        location = token.canonicalLocation,
-                        selectorLength = raw.length + 2,
-                        context = context
-                    )
-                }
-                sb.append(code.toChar())
-                i += 6
-                continue
-            }
-            val decoded = when (next) {
-                'n' -> '\n'
-                't' -> '\t'
-                'r' -> '\r'
-                '\\' -> '\\'
-                '"' -> '"'
-                '$' -> '$'
-                else -> Diagnostics.panic(
-                    "KiraParser::parseStringLiteral",
-                    "Unknown escape sequence '\\${next ?: ""}' in string literal. " +
-                        "Kira knows \\n, \\t, \\r, \\\\, \\\", \\$ and \\uXXXX.",
-                    location = token.canonicalLocation,
-                    selectorLength = raw.length + 2,
-                    context = context
-                )
-            }
-            sb.append(decoded)
-            i += 2
-        }
-        return sb.toString()
-    }
 
     /** `[a, b]`, the old literal, refused. */
-    fun parseArrayLiteral(): Nothing {
-        Diagnostics.panic(
-            "parse.removed",
-            "`[...]` literals are not part of Kira any more: write @listOf(a, b) for a List, @arrOf(a, b) for an Arr, " +
-                "@setOf(a, b) for a Set or @mapOf(k1, v1, k2, v2) for a Map.",
-            location = here(),
-            selectorLength = 1,
-            context = context
-        )
-    }
 
     /** `@listOf<T>(a, b)` and its kin, the pointer on the intrinsic: its type arguments, then its elements (a trailing comma allowed). */
-    private fun parseBuilder(kind: Builder): BuilderExpr {
-        val origin = here()
-        advancePointer()
-        val typeArgs = if (at(Token.Type.S_OPEN_ANGLE)) parseTypeArgumentList() else emptyList()
-        if (!at(Token.Type.S_OPEN_PARENTHESIS)) {
-            Diagnostics.panic(
-                "parse.builder.call",
-                "@${kind.intrinsic} takes its elements in parentheses: @${kind.intrinsic}(a, b), or @${kind.intrinsic}<T>() for none.",
-                location = here(),
-                selectorLength = max(1, peek().content.length),
-                context = context
-            )
-        }
-        advancePointer()
-        val elements = mutableListOf<Expr>()
-        withNoObjectInit(false) {
-            while (!at(Token.Type.S_CLOSE_PARENTHESIS) && !at(Token.Type.S_EOF)) {
-                elements.add(parseExpr())
-                if (!at(Token.Type.S_CLOSE_PARENTHESIS)) {
-                    expectThenAdvance(Token.Type.S_COMMA)
-                }
-            }
-        }
-        expectThenAdvance(Token.Type.S_CLOSE_PARENTHESIS)
-        return putOrigin(BuilderExpr(kind, typeArgs, elements), origin)
-    }
 
-    fun parseIntegerLiteral(): IntegerLiteral {
-        var value by Delegates.notNull<Long>()
-        val origin = here()
-        try {
-            value = peek().content.toLong()
-        } catch (e: Exception) {
-            Diagnostics.panic(
-                "KiraParser::parseIntegerLiteral",
-                "Unable to read '${peek().content}' as an integer literal",
-                cause = e,
-                location = origin,
-                selectorLength = peek().content.length,
-                context = context
-            )
-        }
-        expectThenAdvance(Token.Type.L_INTEGER)
-        return putOrigin(IntegerLiteral(value), origin)
-    }
 
-    fun parseFloatLiteral(): FloatLiteral {
-        var value by Delegates.notNull<Double>()
-        val origin = here()
-        try {
-            value = peek().content.toDouble()
-        } catch (e: Exception) {
-            Diagnostics.panic(
-                "KiraParser::parseIntegerLiteral",
-                "Unable to read '${peek().content}' as an integer literal",
-                cause = e,
-                location = peek().canonicalLocation,
-                selectorLength = peek().content.length,
-                context = context
-            )
-        }
-        expectThenAdvance(Token.Type.L_FLOAT)
-        return putOrigin(FloatLiteral(value), origin)
-    }
 
     fun parseIdentifier(): Identifier {
         val loc = peek().canonicalLocation
@@ -2685,7 +2478,7 @@ class KiraParser private constructor(
      * argument, the `mut` argument and the UPPER_SNAKE constant name are
      * argument-list forms. Measured before: `class Box<T_X>` parsed.
      */
-    private fun parseTypeParameter(enclosing: String? = null, declaring: Boolean = false): Type {
+    internal fun parseTypeParameter(enclosing: String? = null, declaring: Boolean = false): Type {
         val baseLocation = here()
         // An integer literal in a type-argument list is a const argument
         // (design D6): `Arr<UInt8, 32>`. A constant name stays a Type.
@@ -2776,7 +2569,7 @@ class KiraParser private constructor(
     }
 
     /** `T11<...>` and up: the tuples are T0 to T10 (Builtins.MAX_TUPLE), so a longer one is refused, never looked up as a type. */
-    private fun refuseTupleAboveMax(name: String, at: SourcePosition) {
+    internal fun refuseTupleAboveMax(name: String, at: SourcePosition) {
         val n = Regex("T([0-9]+)").matchEntire(name)?.groupValues?.get(1)?.toIntOrNull() ?: return
         if (n <= net.exoad.kira.compiler.analysis.types.Builtins.MAX_TUPLE) return
         Diagnostics.panic(
@@ -2789,12 +2582,12 @@ class KiraParser private constructor(
     }
 
     /** After [first], `.Name` with [first] a module alias (camelCase): a qualified type. */
-    private fun startsQualifiedType(first: Identifier): Boolean =
+    internal fun startsQualifiedType(first: Identifier): Boolean =
         first.value.firstOrNull()?.isLowerCase() == true && at(Token.Type.S_DOT) &&
             peek(1).type == Token.Type.IDENTIFIER && looksLikeTypeName(peek(1).content)
 
     /** A keyword modifier or an intrinsic of a declaration head, as written. */
-    private class HeadWord(val text: String, val at: SourcePosition, val isIntrinsic: Boolean)
+    internal class HeadWord(val text: String, val at: SourcePosition, val isIntrinsic: Boolean)
 
     fun parseModifiers(): Map<Modifier, SourcePosition> {
         val modifier = mutableMapOf<Modifier, SourcePosition>()
@@ -2904,7 +2697,7 @@ class KiraParser private constructor(
      * A declaration intrinsic is keyword-level: written after every keyword modifier, on the
      * line of the declaration keyword or name it marks (`pub @_opaque class Tag {`).
      */
-    private fun expectIntrinsicSlot(head: List<HeadWord>) {
+    internal fun expectIntrinsicSlot(head: List<HeadWord>) {
         val target = peek().canonicalLocation
         val marks = head.filter { it.isIntrinsic }
         val apart = marks.firstOrNull { it.at.lineNumber != target.lineNumber }
@@ -2942,7 +2735,7 @@ class KiraParser private constructor(
      * An argument of a marker intrinsic is a literal: a string, an integer or
      * a float, optionally signed. `@_extern(cpp = "f")`, `@_align(16)`.
      */
-    private fun parseMarkerArgument(intrinsicName: String): Expr {
+    internal fun parseMarkerArgument(intrinsicName: String): Expr {
         val start = peek()
         var value = parsePrimaryOrUnaryExpr()
         if (value is UnaryExpr && (value.operator == UnaryOp.NEG || value.operator == UnaryOp.POS)) {
@@ -2971,14 +2764,14 @@ class KiraParser private constructor(
      * attached to a declaration. They land on the next declaration through
      * [markIntrinsics] / [attachIntrinsics].
      */
-    private var pendingIntrinsicExprs: List<IntrinsicExpr>? = null
+    internal var pendingIntrinsicExprs: List<IntrinsicExpr>? = null
 
     /**
      * Records [invocations] as [node]'s marks: the registry entries in
      * `astIntrinsicMarked` (what every existing reader consults) and the
      * full invocations, arguments included, in `astIntrinsicInvocations`.
      */
-    private fun <T : ASTNode> markIntrinsics(node: T, invocations: List<IntrinsicExpr>?) {
+    internal fun <T : ASTNode> markIntrinsics(node: T, invocations: List<IntrinsicExpr>?) {
         if (invocations.isNullOrEmpty()) {
             return
         }
@@ -2986,7 +2779,7 @@ class KiraParser private constructor(
         context.astIntrinsicInvocations[node] = invocations
     }
 
-    private fun <T : ASTNode> attachIntrinsics(node: T): T {
+    internal fun <T : ASTNode> attachIntrinsics(node: T): T {
         val pending = pendingIntrinsicExprs ?: return node
         markIntrinsics(node, pending)
         pendingIntrinsicExprs = null
@@ -2998,19 +2791,19 @@ class KiraParser private constructor(
      * positional arguments first, then named. Measured before: `Esc { pulse = 0 }`
      * parsed as a positional assignment expression.
      */
-    private fun parseObjectInit(): ObjectInitExpr {
+    internal fun parseObjectInit(): ObjectInitExpr {
         val origin = here()
         return parseObjectInitBody(origin, parseType())
     }
 
     /** At a `{` that opens a member (`pub x: T`, `x: T`) or a `return`: a type's or a function's body, never a construction's arguments. */
-    private fun opensMembers(): Boolean {
+    internal fun opensMembers(): Boolean {
         val t = peek(1)
         return t.type.name.startsWith("K_MODIFIER_") || t.type == Token.Type.K_RETURN || (t.type == Token.Type.IDENTIFIER && peek(2).type == Token.Type.S_COLON)
     }
 
     /** The type just before `x: T {` read a second time, so the construction owns a node of its own. */
-    private fun reparseType(start: Int): Type {
+    internal fun reparseType(start: Int): Type {
         val saved = buffer
         buffer = TokenBuffer(tokens)
         try {
@@ -3022,7 +2815,7 @@ class KiraParser private constructor(
     }
 
     /** The `{ .. }` of a construction of [typeName], at the pointer. */
-    private fun parseObjectInitBody(origin: SourcePosition, typeName: Type, declaration: Boolean = false): ObjectInitExpr {
+    internal fun parseObjectInitBody(origin: SourcePosition, typeName: Type, declaration: Boolean = false): ObjectInitExpr {
         braceTokens.add(peek())
         expectThenAdvance(Token.Type.S_OPEN_BRACE)
         val args = mutableListOf<Expr>()
@@ -3060,22 +2853,22 @@ class KiraParser private constructor(
     }
 
     /** A bare primitive's name (`Int32`, `Float64`, `Bool`, `Char`, `Str`...), as written. */
-    private fun isPrimitiveName(t: Type): Boolean {
+    internal fun isPrimitiveName(t: Type): Boolean {
         val id = t.identifier as? Identifier ?: return false
         return t.isHermit() && id !is QualifiedIdentifier && id !is IntrinsicExpr &&
             (net.exoad.kira.compiler.analysis.types.Prim.byKiraName(id.value) != null || id.value == "Str")
     }
 
     /** The `{` token of each construction parsed, and the ones still open. */
-    private val braceOf = java.util.IdentityHashMap<ObjectInitExpr, Token>()
-    private val braceTokens = ArrayList<Token>()
+    internal val braceOf = java.util.IdentityHashMap<ObjectInitExpr, Token>()
+    internal val braceTokens = ArrayList<Token>()
 
     /**
      * The removed `x: T = v` (a declaration's `=`): read in full, then refused with the braces form it becomes, or, for
      * the rewrite tool ([SourceContext.lenientDeclEquals]), noted in [SourceContext.astDeclEquals] with its edits.
      * [typeLast] is the declared type's last token, [equal] the `=`, [signatureAt] the `(` of a function type's signature.
      */
-    private fun refuseOldInit(decl: VariableDecl, name: Identifier, declared: Type, typeLast: Token?, equal: Token, signatureAt: SourcePosition?) {
+    internal fun refuseOldInit(decl: VariableDecl, name: Identifier, declared: Type, typeLast: Token?, equal: Token, signatureAt: SourcePosition?) {
         val lines = context.content.split("\n")
         val edits = ArrayList<net.exoad.kira.source.DeclEdit>()
         val eqLine = equal.canonicalLocation.lineNumber
@@ -3123,7 +2916,7 @@ class KiraParser private constructor(
     }
 
     /** Whether `x: T = T { .. }` can drop its `= T`: the same type text, only ` = T ` between type and `{` on one line, not a lone value of a type that is no primitive. */
-    private fun repeatedType(built: ObjectInitExpr, declared: Type, typeLast: Token, equal: Token, lines: List<String>): Boolean {
+    internal fun repeatedType(built: ObjectInitExpr, declared: Type, typeLast: Token, equal: Token, lines: List<String>): Boolean {
         val declaredText = net.exoad.kira.compiler.analysis.types.KiraUnparser.type(declared)
         if (declaredText != net.exoad.kira.compiler.analysis.types.KiraUnparser.type(built.typeName)) return false
         // Inside the braces a lone value is the value (`x: T { v }`): a construction from one value keeps its own braces.
@@ -3138,7 +2931,7 @@ class KiraParser private constructor(
     }
 
     /** The 1-based line and column of [offset] in [lines] (the content split at its newlines). */
-    private fun lineAndColumn(lines: List<String>, offset: Int): Pair<Int, Int> {
+    internal fun lineAndColumn(lines: List<String>, offset: Int): Pair<Int, Int> {
         var rest = offset
         for ((i, l) in lines.withIndex()) {
             if (rest <= l.length) return (i + 1) to (rest + 1)
@@ -3147,7 +2940,7 @@ class KiraParser private constructor(
         return lines.size to (lines.last().length + 1)
     }
 
-    private fun parsePrimaryWithIndexing(): Expr {
+    internal fun parsePrimaryWithIndexing(): Expr {
         val base = parsePrimaryOrUnaryExpr()
         return parsePostfix(base)
     }
