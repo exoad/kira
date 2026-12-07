@@ -7,7 +7,7 @@ import org.junit.jupiter.api.assertThrows
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** The tuples are T0 to T10: each is a stdlib type, an alias may name any of them, and T11 and up are refused. */
+/** The tuples are T0 to T6 by hand: an alias may name any of them, and T7 and up are generated on use. */
 class TupleArityTest {
     @Test
     fun anAliasOfASevenTupleTypesAndEmits() {
@@ -25,17 +25,14 @@ class TupleArityTest {
     }
 
     @Test
-    fun aTenTupleIsTheLargest() {
+    fun tuplesAboveTheHandWrittenSetAreGenerated() {
         val ten = TyperTestSupport.snippet(
             "pub last: (t: T10<Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Str>) Str {\n    t.tenth\n}\n"
         )
         assertTrue(ten.diagnostics.none { it.isError }, ten.diagnostics.joinToString(" | ") { it.message })
-        val e = assertThrows<DiagnosticsException> {
-            TyperTestSupport.snippet("pub last: (t: T11<Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Str>) Int32 {\n    0\n}\n")
-        }
-        assertEquals("parse.tuple.arity", e.tag, e.message)
-        assertTrue(e.message.contains("T0 to T10"), e.message)
-        // A typo's arity is refused the same way, never generated or looked up.
-        assertEquals("parse.tuple.arity", assertThrows<DiagnosticsException> { TyperTestSupport.snippet("pub f: (t: T100000<Int32>) Int32 {\n    0\n}\n") }.tag)
+        val eleven = TyperTestSupport.snippet(
+            "pub last: (t: T11<Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Str>) Str {\n    t.item11\n}\n"
+        )
+        assertTrue(eleven.diagnostics.none { it.isError }, eleven.diagnostics.joinToString(" | ") { it.message })
     }
 }

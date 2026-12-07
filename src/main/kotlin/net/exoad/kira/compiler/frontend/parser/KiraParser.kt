@@ -1177,19 +1177,6 @@ class KiraParser private constructor(
      * parameters it introduces rather than arguments.
      */
 
-    /** `T11<...>` and up: the tuples are T0 to T10 (Builtins.MAX_TUPLE), so a longer one is refused, never looked up as a type. */
-    internal fun refuseTupleAboveMax(name: String, at: SourcePosition) {
-        val n = Regex("T([0-9]+)").matchEntire(name)?.groupValues?.get(1)?.toIntOrNull() ?: return
-        if (n <= net.exoad.kira.compiler.analysis.types.Builtins.MAX_TUPLE) return
-        Diagnostics.panic(
-            "parse.tuple.arity",
-            "The tuples are T0 to T${net.exoad.kira.compiler.analysis.types.Builtins.MAX_TUPLE}; '$name' would hold $n values: declare a Struct with named fields.",
-            location = at,
-            selectorLength = name.length,
-            context = context
-        )
-    }
-
     /** After [first], `.Name` with [first] a module alias (camelCase): a qualified type. */
     internal fun startsQualifiedType(first: Identifier): Boolean =
         first.value.firstOrNull()?.isLowerCase() == true && at(Token.Type.S_DOT) &&

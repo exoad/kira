@@ -66,7 +66,6 @@ internal fun KiraParser.parseType(declaresGenerics: Boolean = false) : Type {
         if (!at(Token.Type.S_OPEN_ANGLE)) {
             return putOrigin(Type(baseIdentifier), baseLocation)
         }
-        refuseTupleAboveMax(baseIdentifier.value, baseLocation)
         expectThenAdvance(Token.Type.S_OPEN_ANGLE)
         val children = mutableListOf<Type>()
         while (!at(Token.Type.S_CLOSE_ANGLE) && !at(Token.Type.S_EOF)) {

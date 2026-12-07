@@ -5,6 +5,7 @@ import net.exoad.kira.compiler.analysis.symbols.*
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.diagnostics.Diagnostics
 import net.exoad.kira.compiler.diagnostics.DiagnosticsException
+import net.exoad.kira.compiler.analysis.types.GeneratedTuples
 import net.exoad.kira.compiler.analysis.types.typer.MemberResolver
 import net.exoad.kira.compiler.analysis.validation.IntrinsicTreeWalker
 import net.exoad.kira.compiler.frontend.lexer.Token
@@ -78,6 +79,8 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
     }
 
     fun validateAST(): ValidatorResults {
+        // Before the scan below: the generated tuple modules must be declared when the names are checked.
+        GeneratedTuples.ensure(compilationUnit)
         net.exoad.kira.compiler.UnitLink.link(compilationUnit)
         try {
             // Callable signatures first, so a named-argument call can bind

@@ -320,19 +320,9 @@ internal fun KiraJSCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitEx
             }
         }
         val ctorName = when (baseName) {
-            "T0" -> "KiraT0"
-            "T1" -> "KiraT1"
-            "T2", "Pair" -> "KiraT2"
-            "T3" -> "KiraT3"
-            "T4" -> "KiraT4"
-            "T5" -> "KiraT5"
-            "T6" -> "KiraT6"
-            "T7" -> "KiraT7"
-            "T8" -> "KiraT8"
-            "T9" -> "KiraT9"
-            "T10" -> "KiraT10"
+            "Pair" -> "KiraT2"
             "Exception" -> "KiraException"
-            else -> baseName
+            else -> Builtins.tupleArity(baseName)?.let { "KiraT$it" } ?: baseName
         }
         buffer.append("new ")
         buffer.append(ctorName)
