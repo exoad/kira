@@ -54,8 +54,8 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
 
     open val compilationUnit: CompilationUnit = compilationUnit
 
-    protected val buffer = StringBuilder()
-    protected var indentLevel = 0
+    internal val buffer = StringBuilder()
+    internal var indentLevel = 0
 
     fun visitRootASTNode(node: RootASTNode) {
         node.statements.forEach { it.accept(this) }
@@ -65,7 +65,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
      * A returned ternary, `c ? a : d ? b : e`, as the if/else-if chain of returns it reads as,
      * for a backend that lowers no if value (C, JS); null for an if value with statement arms.
      */
-    protected fun returnsOf(e: IfExpr): IfSelectionStatement? {
+    internal fun returnsOf(e: IfExpr): IfSelectionStatement? {
         if (e !is TernaryExpr) return null
         val branches = mutableListOf<IfElseBranchStatementNode>()
         var rest = e.no
@@ -80,19 +80,19 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
     // --- one-shot emit, shared by every single-file backend -----------------
 
     /** The target's name in a diagnostic ("C", "JS", ...). */
-    protected abstract val targetName: String
+    internal abstract val targetName: String
 
     /** The file [generate] writes when the caller names none. */
-    protected abstract val defaultOutput: String
+    internal abstract val defaultOutput: String
 
     /** The whole translation unit, prelude and user layer, before minification. */
-    protected abstract fun buildTranslationUnit(): String
+    internal abstract fun buildTranslationUnit(): String
 
     /** Minify + obfuscate the user layer of [source], keeping the prelude untouched. */
-    protected abstract fun minifyWritten(source: String): String
+    internal abstract fun minifyWritten(source: String): String
 
     /** Reset every buffer and table before a one-shot emit. */
-    protected abstract fun clean()
+    internal abstract fun clean()
 
     /**
      * One-shot emit of the whole compilation unit into [outputPath].
@@ -125,7 +125,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
     // --- the AST contract (design 2.4): this backend fails loudly -----------
 
     /** [buildTranslationUnit], with every [UnsupportedConstruct] naming this target. */
-    protected fun buildTranslationUnitOrFail(): String {
+    internal fun buildTranslationUnitOrFail(): String {
         try {
             return buildTranslationUnit()
         } catch (e: UnsupportedConstruct) {
@@ -139,7 +139,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
      * CLI does not catch backend exceptions, and a stack trace is not a
      * diagnostic; tests use [emitToString], which lets the exception through.
      */
-    protected fun reportUnsupported(e: UnsupportedConstruct): Nothing {
+    internal fun reportUnsupported(e: UnsupportedConstruct): Nothing {
         val where = compilationUnit.allSources().firstNotNullOfOrNull { source ->
             runCatching { source.astOrigins[e.node] }.getOrNull()
                 ?.let { "${source.file}:${it.lineNumber}:${it.column}" }
@@ -182,7 +182,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
     }
 
     /** The call-site forms of design 2.4 these backends refuse: `mut` arguments and omitted defaults. */
-    protected fun guardNewCallForms(call: FunctionCallExpr) {
+    internal fun guardNewCallForms(call: FunctionCallExpr) {
         if (call.positionalParameters.any { it.isMut } || call.namedParameters.any { it.isMut }) {
             throw UnsupportedConstruct(call, "a call-site 'mut' argument", targetName)
         }
@@ -229,7 +229,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
      * (`Fx<T1<mut T>, Void>`, D24). Both used to lower silently to the
      * erased base type, dropping the size and the mutability.
      */
-    protected fun guardNewTypeForms(type: Type) {
+    internal fun guardNewTypeForms(type: Type) {
         if (type is ConstTypeArg) {
             throw UnsupportedConstruct(type, "a const type argument 'T<..., ${type.value.value}>'", targetName)
         }
@@ -239,7 +239,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
         type.children.forEach(::guardNewTypeForms)
     }
 
-    protected fun functionLikeName(expr: Expr): String {
+    internal fun functionLikeName(expr: Expr): String {
         return when (expr) {
             is Identifier -> expr.value
             is IntrinsicExpr -> expr.intrinsicKey.name
@@ -247,21 +247,21 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
         }
     }
 
-    protected fun appendIndented(value: String) {
+    internal fun appendIndented(value: String) {
         repeat(indentLevel) { buffer.append("    ") }
         buffer.append(value)
     }
 
-    protected fun appendIndentedLine(value: String = "") {
+    internal fun appendIndentedLine(value: String = "") {
         appendIndented(value)
         buffer.appendLine()
     }
 
-    protected fun binaryOpSymbol(op: BinaryOp): String {
+    internal fun binaryOpSymbol(op: BinaryOp): String {
         return op.symbol.joinToString(separator = "") { it.rep.toString() }
     }
 
-    protected fun isPrintLike(rawName: String): Boolean {
+    internal fun isPrintLike(rawName: String): Boolean {
         val canonical = rawName.removePrefix("@").trim('_').lowercase()
         return canonical in setOf("trace", "print", "println", "_trace_", "eprint")
     }
@@ -272,11 +272,11 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
         "Str", "Num", "Any"
     )
 
-    protected abstract fun receiverTypeOf(expr: Expr): String?
+    internal abstract fun receiverTypeOf(expr: Expr): String?
 
-    protected abstract fun emitOperatorCall(opName: String, args: List<Expr>)
+    internal abstract fun emitOperatorCall(opName: String, args: List<Expr>)
 
-    protected fun isKnownNonPrimitive(expr: Expr): Boolean {
+    internal fun isKnownNonPrimitive(expr: Expr): Boolean {
         val t = receiverTypeOf(expr) ?: return false
         return t !in primitiveTypeNames
     }
@@ -366,19 +366,19 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
      * unit marks magic. Their bodies live in the runtime prelude, not in the
      * emitted user layer.
      */
-    protected val discoveredMagicTypes by lazy {
+    internal val discoveredMagicTypes by lazy {
         compilationUnit.collectIntrinsicMarkedTypeNames(MagicIntrinsic.name) +
             compilationUnit.allMagicTypes()
     }
 
     /** True for a source of the `kira:*` stdlib, whose magic bodies the prelude owns. */
-    protected fun shouldSkipSource(source: SourceContext): Boolean {
+    internal fun shouldSkipSource(source: SourceContext): Boolean {
         val uri = runCatching { source.getModuleUri() }.getOrNull() ?: return true
         return uri == "kira:stl" || uri.startsWith("kira:")
     }
 
     /** True when [decl] is a top-level declaration of a `kira:*` stdlib source. */
-    protected fun isStdlibDecl(decl: Decl): Boolean {
+    internal fun isStdlibDecl(decl: Decl): Boolean {
         return compilationUnit.allSources().any { source ->
             shouldSkipSource(source) && runCatching { source.ast.statements }.getOrNull()?.any { stmt ->
                 stmt === decl || (stmt is Statement && stmt.expr === decl)
@@ -386,7 +386,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
         }
     }
 
-    protected fun declHasIntrinsic(decl: Decl, intrinsicName: String): Boolean {
+    internal fun declHasIntrinsic(decl: Decl, intrinsicName: String): Boolean {
         compilationUnit.allSources().forEach { source ->
             val marks = runCatching { source.astIntrinsicMarked }.getOrNull() ?: return@forEach
             val arr = marks[decl] ?: return@forEach
@@ -398,7 +398,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
     }
 
     /** True when a declaration belongs to the stdlib and carries a magic body. */
-    protected abstract fun isMagicDecl(decl: Decl): Boolean
+    internal abstract fun isMagicDecl(decl: Decl): Boolean
 
     /**
      * True when a stdlib source carries real Kira code that must be emitted.
@@ -422,7 +422,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
     }
 
     /** Sources whose declarations may contribute to the emitted program. */
-    protected fun emittableSources(): List<SourceContext> {
+    internal fun emittableSources(): List<SourceContext> {
         return compilationUnit.allSources().filter { source ->
             !shouldSkipSource(source) || hasEmittableStdlibFunctions(source)
         }

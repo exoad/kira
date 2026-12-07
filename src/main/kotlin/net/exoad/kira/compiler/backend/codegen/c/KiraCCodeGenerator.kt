@@ -1874,7 +1874,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return null
     }
 
-    protected override fun receiverTypeOf(expr: Expr): String? {
+    internal override fun receiverTypeOf(expr: Expr): String? {
         return when (expr) {
             is Identifier -> {
                 // Check locals first, then fields (for bare field refs inside methods like `cells`)
@@ -1919,7 +1919,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * overloads named `@op_add` lower to the same C identifier, so an
      * overloaded expression and a literal `@op_add(a, b)` call agree.
      */
-    protected override fun emitOperatorCall(opName: String, args: List<Expr>) {
+    internal override fun emitOperatorCall(opName: String, args: List<Expr>) {
         buffer.append(mapIntrinsicName(opName))
         buffer.append("(")
         args.forEachIndexed { index, arg ->
