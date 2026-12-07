@@ -1,6 +1,7 @@
 package net.exoad.kira
 
 import net.exoad.kira.compiler.CompilationUnit
+import net.exoad.kira.compiler.CompilerOptions
 import net.exoad.kira.compiler.analysis.semantic.KiraSemanticAnalyzer
 import net.exoad.kira.compiler.analysis.semantic.SemanticAnalyzerResults
 import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator
@@ -43,11 +44,12 @@ object TestCompileSupport {
     fun compileSnippet(
         source: String,
         logicalPath: String,
-        runSemantic: Boolean = false
+        runSemantic: Boolean = false,
+        options: CompilerOptions = CompilerOptions(),
     ): FrontendCompilationResult {
         val pre = KiraPreprocessor(source)
         val preprocessed = pre.process()
-        val cu = CompilationUnit()
+        val cu = CompilationUnit(options = options)
         val src = cu.addSource(logicalPath, preprocessed.processedContent, emptyList())
         val tokens = KiraLexer(src).tokenize()
         val srcWithTokens = cu.addSource(logicalPath, src.content, tokens)

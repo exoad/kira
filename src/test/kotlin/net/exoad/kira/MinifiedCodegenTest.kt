@@ -2,7 +2,6 @@ package net.exoad.kira
 
 import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.js.KiraJSCodeGenerator
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -36,15 +35,7 @@ class MinifiedCodegenTest {
         )
     }
 
-    private fun withMinify(block: () -> Unit) {
-        val previous = GeneratedProvider.minifyOutput
-        GeneratedProvider.minifyOutput = true
-        try {
-            block()
-        } finally {
-            GeneratedProvider.minifyOutput = previous
-        }
-    }
+    private fun withMinify(block: () -> Unit) = block()
 
     @Test
     fun cGenerateWritesMinifiedObfuscatedOutput() {
@@ -120,10 +111,7 @@ class MinifiedCodegenTest {
 
     @Test
     fun generateHonorsMinifyOff() {
-        val previous = GeneratedProvider.minifyOutput
-        GeneratedProvider.minifyOutput = false
-        try {
-            val result = compile(
+        val result = compile(
                 """
                 main: () Void {
                     trace("hi")
@@ -131,6 +119,7 @@ class MinifiedCodegenTest {
                 """,
                 "test:min.off"
             )
+            result.compilationUnit.options = result.compilationUnit.options.copy(minify = false)
             val file = File.createTempFile("kira-readable-c", ".c")
             try {
                 KiraCCodeGenerator(result.compilationUnit).generate(file.path)
@@ -139,8 +128,5 @@ class MinifiedCodegenTest {
             } finally {
                 file.delete()
             }
-        } finally {
-            GeneratedProvider.minifyOutput = previous
-        }
     }
 }

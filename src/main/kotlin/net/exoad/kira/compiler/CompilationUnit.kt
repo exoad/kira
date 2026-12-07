@@ -15,7 +15,11 @@ import net.exoad.kira.source.SourceContext
 import java.io.File
 
 /** [bootstrap]: read the stdlib under `kira/` in the working directory first, as the CLI does. */
-class CompilationUnit(bootstrap: Boolean = true) {
+class CompilationUnit(
+    bootstrap: Boolean = true,
+    /** This run's target and output choices; no compiler state is process-wide. */
+    var options: CompilerOptions = CompilerOptions(),
+) {
     private val sources = mutableMapOf<String, SourceContext>()
     private val magicTypeNames = mutableSetOf<String>()
     /** Foreign opaque class names → C pointer handles (no Kira ARC). */

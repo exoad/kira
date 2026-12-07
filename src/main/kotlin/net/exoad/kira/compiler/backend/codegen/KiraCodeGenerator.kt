@@ -2,7 +2,6 @@ package net.exoad.kira.compiler.backend.codegen
 
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
 import net.exoad.kira.compiler.frontend.parser.ast.KiraASTVisitor
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct
@@ -79,9 +78,9 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
      *
      * By default the user layer (everything after the runtime prelude) is
      * minified and obfuscated via [OutputMinifier]. The prelude itself stays
-     * byte-identical and readable. `GeneratedProvider.minifyOutput = false`
-     * (the `--readable` CLI flag, or `minify = false`) restores the
-     * pretty formatting.
+     * byte-identical and readable. `CompilerOptions.minify = false` (the
+     * `--readable` CLI flag, or `minify = false`) restores the pretty
+     * formatting.
      */
     fun generate(outputPath: String = defaultOutput): String {
         clean()
@@ -90,7 +89,7 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
         } catch (e: UnsupportedConstruct) {
             reportUnsupported(e)
         }
-        val written = if (GeneratedProvider.minifyOutput) minifyWritten(source) else source
+        val written = if (compilationUnit.options.minify) minifyWritten(source) else source
         File(outputPath).writeText(written)
         return written
     }

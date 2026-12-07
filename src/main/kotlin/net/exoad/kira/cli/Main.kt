@@ -2,6 +2,8 @@ package net.exoad.kira.cli
 
 import net.exoad.kira.Public
 import net.exoad.kira.compiler.CompilationUnit
+import net.exoad.kira.compiler.CompilerOptions
+import net.exoad.kira.compiler.CompilerTarget
 import net.exoad.kira.compiler.ModuleNames
 import net.exoad.kira.compiler.Project
 import net.exoad.kira.compiler.ProjectFile
@@ -14,7 +16,6 @@ import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.cpp.KiraCppBackend
 import net.exoad.kira.compiler.backend.codegen.js.KiraJSCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.py.KiraPyBackend
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser
 import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct
@@ -64,6 +65,7 @@ fun main(args: Array<String>) {
         val projectRoot: Path = Paths.get(".").toAbsolutePath().normalize()
         var project: Project? = null
         val projectFile = ProjectFile.find(projectRoot)
+        var target = CompilerTarget.NONE
 
         if (projectFile != null) {
             try {
@@ -78,19 +80,17 @@ fun main(args: Array<String>) {
 
                 Diagnostics.Logging.info("Kira", "Loaded project config from $projectFile")
 
-                targetFromName(project.target)?.let { GeneratedProvider.outputMode = it }
+                target = targetFromName(project.target) ?: target
                 // A --target flag beats the project's target.
-                targetOverride?.let { applyTargetOverride(it) }
+                targetOverride?.let { target = targetFromName(it) ?: target }
             } catch (e: Exception) {
                 Diagnostics.panic("Failed to load project config from $projectFile: ${e.message}")
             }
         } else if (targetOverride != null) {
             // No project file: the flag is the only target source.
-            applyTargetOverride(targetOverride)
+            target = targetFromName(targetOverride) ?: target
         }
-        if (checkMode && GeneratedProvider.outputMode != GeneratedProvider.OutputTarget.CPP &&
-            GeneratedProvider.outputMode != GeneratedProvider.OutputTarget.PY
-        ) {
+        if (checkMode && target != CompilerTarget.CPP && target != CompilerTarget.PY) {
             // A usage error, not a compiler failure: say so and stop, without a stack trace.
             Diagnostics.Logging.warn("Kira", "--check is only supported with --target cpp or --target py")
             kotlin.system.exitProcess(1)
@@ -98,9 +98,9 @@ fun main(args: Array<String>) {
 
         // Minified + obfuscated output is the default; `minify = false`
         // in project.kira, or the --readable flag, restores pretty output.
-        GeneratedProvider.minifyOutput = project?.minify ?: true
+        var minifyOutput = project?.minify ?: true
         if (readableOverride) {
-            GeneratedProvider.minifyOutput = false
+            minifyOutput = false
         }
 
         ProjectSources.missingDependency(project)?.let {
@@ -138,7 +138,7 @@ fun main(args: Array<String>) {
             dumpFile.delete()
         }
         dumpFile?.createNewFile()
-        val compilationUnit = CompilationUnit()
+        val compilationUnit = CompilationUnit(options = CompilerOptions(target, minifyOutput))
         for (sourceFile in sources) {
             dumpSB?.appendLine("----------- '$sourceFile' / ${sources.size} -----------")
             val file = File(sourceFile)
@@ -267,8 +267,8 @@ fun main(args: Array<String>) {
         // Backend emit only after a clean semantic pass.
         var backendFailures = 0
         if (diagnosticCount == 0) {
-            when (GeneratedProvider.outputMode) {
-                GeneratedProvider.OutputTarget.C -> {
+            when (target) {
+                CompilerTarget.C -> {
                     val out = outputPathIn(outDir, KiraCCodeGenerator.DEFAULT_OUTPUT)
                     Diagnostics.Logging.info("Kira", "Emitting C -> $out")
                     KiraCCodeGenerator(compilationUnit).generate(out)
@@ -284,7 +284,7 @@ fun main(args: Array<String>) {
                     )
                 }
 
-                GeneratedProvider.OutputTarget.JS -> {
+                CompilerTarget.JS -> {
                     val out = outputPathIn(outDir, KiraJSCodeGenerator.DEFAULT_OUTPUT)
                     Diagnostics.Logging.info("Kira", "Emitting JS -> $out")
                     KiraJSCodeGenerator(compilationUnit).generate(out)
@@ -294,7 +294,7 @@ fun main(args: Array<String>) {
                     )
                 }
 
-                GeneratedProvider.OutputTarget.CPP -> {
+                CompilerTarget.CPP -> {
                     Diagnostics.Logging.info("Kira", if (checkMode) "Checking C++" else "Emitting C++")
                     val result = try {
                         KiraCppBackend.run(
@@ -315,7 +315,7 @@ fun main(args: Array<String>) {
                     }
                 }
 
-                GeneratedProvider.OutputTarget.PY -> {
+                CompilerTarget.PY -> {
                     Diagnostics.Logging.info("Kira", if (checkMode) "Checking py" else "Emitting py")
                     val result = KiraPyBackend.run(
                         unit = compilationUnit,

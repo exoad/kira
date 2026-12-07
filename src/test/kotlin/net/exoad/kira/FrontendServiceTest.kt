@@ -1,7 +1,6 @@
 package net.exoad.kira
 
 import net.exoad.kira.compiler.FrontendService
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
@@ -107,9 +106,7 @@ class FrontendServiceTest {
     @Test
     fun aPyModulesOpaqueMethodMarkerChecksCleanAsTheLanguageServerRunsIt() {
         val dir = Files.createTempDirectory("kira-frontend-")
-        val previous = GeneratedProvider.outputMode
         try {
-            GeneratedProvider.outputMode = GeneratedProvider.OutputTarget.NONE
             dir.resolve("project.kira").writeText(ProjectText.of("tmp", target = "py"))
             Files.createDirectories(dir.resolve("src/app"))
             dir.resolve("src/app/main.kira").writeText(
@@ -124,7 +121,6 @@ class FrontendServiceTest {
             val result = FrontendService.compileProject(dir)
             assertTrue(result.diagnostics.none { it.severity == FrontendService.Diagnostic.Severity.ERROR }, "${result.diagnostics}")
         } finally {
-            GeneratedProvider.outputMode = previous
             dir.toFile().deleteRecursively()
         }
     }

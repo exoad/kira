@@ -3,7 +3,7 @@ package net.exoad.kira.core.intrinsics
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.analysis.semantic.KiraRuntimeException
 import net.exoad.kira.compiler.analysis.semantic.SemanticScope
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
+import net.exoad.kira.compiler.CompilerTarget
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.ClassDecl
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.FunctionDecl
@@ -120,9 +120,9 @@ object ExternIntrinsic : CompilerIntrinsic(
                 }"
             )
         }
-        val mode = GeneratedProvider.outputMode
+        val mode = compilationUnit.options.target
         // A method of an @_opaque class takes the marker for py (D70), so under none too, as the language server runs.
-        val opaqueMethod = (mode == GeneratedProvider.OutputTarget.PY || mode == GeneratedProvider.OutputTarget.NONE) &&
+        val opaqueMethod = (mode == CompilerTarget.PY || mode == CompilerTarget.NONE) &&
             scope is SemanticScope.Class && isMarked(context, scope.name, OpaqueIntrinsic.name)
         if (target is FunctionDecl && scope is SemanticScope.Class && !isMarked(context, scope.name, this.name) && !opaqueMethod) {
             throw KiraRuntimeException(
@@ -130,12 +130,12 @@ object ExternIntrinsic : CompilerIntrinsic(
                     "(@_extern(cpp = \"ns::Name\", header = \"name.hxx\") on the declaration)"
             )
         }
-        if (RAISES in invocation.namedParameters && mode != GeneratedProvider.OutputTarget.PY && mode != GeneratedProvider.OutputTarget.NONE) {
+        if (RAISES in invocation.namedParameters && mode != CompilerTarget.PY && mode != CompilerTarget.NONE) {
             throw KiraRuntimeException(
                 "@_extern's raises = names Python exceptions, which the ${mode.name} backend has none of: it reaches --target py only"
             )
         }
-        if (mode == GeneratedProvider.OutputTarget.PY) {
+        if (mode == CompilerTarget.PY) {
             val named = invocation.namedParameters.keys.filter { it != RAISES }.map { "$it =" } +
                 listOfNotNull(invocation.parameters?.firstOrNull()?.let { "a positional symbol" })
             if (named.isNotEmpty()) {
@@ -145,7 +145,7 @@ object ExternIntrinsic : CompilerIntrinsic(
                 )
             }
         }
-        if (mode == GeneratedProvider.OutputTarget.C || mode == GeneratedProvider.OutputTarget.JS) {
+        if (mode == CompilerTarget.C || mode == CompilerTarget.JS) {
             val what = when {
                 target is FunctionDecl && scope is SemanticScope.Class -> "the method '${nameOf(target)}'"
                 target is FunctionDecl -> null

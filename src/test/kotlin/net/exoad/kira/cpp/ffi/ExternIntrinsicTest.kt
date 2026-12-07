@@ -6,7 +6,8 @@ import net.exoad.kira.compiler.analysis.types.FnSymbol
 import net.exoad.kira.compiler.analysis.types.Foreign
 import net.exoad.kira.compiler.analysis.types.GlobalSymbol
 import net.exoad.kira.compiler.analysis.types.TypedProgram
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
+import net.exoad.kira.compiler.CompilerOptions
+import net.exoad.kira.compiler.CompilerTarget
 import net.exoad.kira.types.TyperTestSupport
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -20,12 +21,15 @@ import kotlin.test.assertTrue
 class ExternIntrinsicTest {
     private fun TypedProgram.member(uri: String, name: String) = module(uri)!!.members[name]
 
+    private var target = CompilerTarget.NONE
+
     private fun semantic(body: String): List<String> {
         val uri = "test:extern"
         val result = TestCompileSupport.compileSnippet(
             source = TestCompileSupport.wrapModule(uri, body),
             logicalPath = TestCompileSupport.logicalPathForModule(uri),
             runSemantic = true,
+            options = CompilerOptions(target = target),
         )
         return result.semanticResults!!.diagnostics.map { it.message }
     }
@@ -247,10 +251,10 @@ class ExternIntrinsicTest {
             // the C backend wrote `extern Int32 twice(Int32 n);` and called it (measured).
             "pub @_extern(cpp = \"probe::twice\", header = \"probe.hxx\") twice: (n: Int32) Int32" to "@_extern on the function 'twice' names a C++ symbol only (cpp =); the C backend calls the C symbol: add c = \"name\"",
         )
-        val previous = GeneratedProvider.outputMode
+        val previous = target
         try {
-            for (mode in listOf(GeneratedProvider.OutputTarget.C, GeneratedProvider.OutputTarget.JS)) {
-                GeneratedProvider.outputMode = mode
+            for (mode in listOf(CompilerTarget.C, CompilerTarget.JS)) {
+                target = mode
                 for ((body, message) in cases) {
                     assertRefused(body, message.replace("the C backend", "the ${mode.name} backend"))
                 }
@@ -259,11 +263,11 @@ class ExternIntrinsicTest {
                 assertEquals(emptyList(), semantic("pub @_extern(c = \"twice_c\", cpp = \"probe::twice\", header = \"probe.hxx\") twice: (n: Int32) Int32"), mode.name)
                 assertEquals(emptyList(), semantic("pub @_extern(header = \"probe.h\") twice: (n: Int32) Int32"), "${mode.name}: the Kira name is the symbol")
             }
-            GeneratedProvider.outputMode = GeneratedProvider.OutputTarget.CPP
+            target = CompilerTarget.CPP
             val everyTarget = cases.map { it.first }.filterNot { it.startsWith("pub @_extern(\"INT_MAX\")") }.joinToString("\n")
             assertEquals(emptyList(), semantic(everyTarget), "cpp takes every target of 7.2")
         } finally {
-            GeneratedProvider.outputMode = previous
+            target = previous
         }
     }
 
@@ -271,15 +275,15 @@ class ExternIntrinsicTest {
     @Test
     fun raisesReachesPyOnlyAndPyTakesNoOtherName() {
         val raises = "pub @_extern(raises = \"OSError\") readText: (path: Str) Str"
-        val previous = GeneratedProvider.outputMode
+        val previous = target
         try {
-            GeneratedProvider.outputMode = GeneratedProvider.OutputTarget.NONE
+            target = CompilerTarget.NONE
             assertEquals(emptyList(), semantic(raises))
-            for (mode in listOf(GeneratedProvider.OutputTarget.C, GeneratedProvider.OutputTarget.JS, GeneratedProvider.OutputTarget.CPP)) {
-                GeneratedProvider.outputMode = mode
+            for (mode in listOf(CompilerTarget.C, CompilerTarget.JS, CompilerTarget.CPP)) {
+                target = mode
                 assertRefused(raises, "@_extern's raises = names Python exceptions, which the ${mode.name} backend has none of")
             }
-            GeneratedProvider.outputMode = GeneratedProvider.OutputTarget.PY
+            target = CompilerTarget.PY
             assertEquals(emptyList(), semantic("$raises\npub @_extern home: () Str"))
             listOf(
                 "pub @_extern(cpp = \"ns::f\", header = \"f.hxx\") f: () Int32" to "names cpp =, header =",
@@ -289,7 +293,7 @@ class ExternIntrinsicTest {
                 assertRefused(body, "@_extern on 'f' $names; the py backend binds an extern to the function of its own name in the module's sidecar")
             }
         } finally {
-            GeneratedProvider.outputMode = previous
+            target = previous
         }
     }
 
@@ -297,18 +301,18 @@ class ExternIntrinsicTest {
     @Test
     fun anOpaqueClassesMethodTakesTheMarkerOnPyAndNone() {
         val body = "pub @_opaque Sock: Any {\n    pub @_extern(raises = \"TimeoutError\") recv: (n: Int32) List<UInt8>\n}"
-        val previous = GeneratedProvider.outputMode
+        val previous = target
         try {
-            for (mode in listOf(GeneratedProvider.OutputTarget.PY, GeneratedProvider.OutputTarget.NONE)) {
-                GeneratedProvider.outputMode = mode
+            for (mode in listOf(CompilerTarget.PY, CompilerTarget.NONE)) {
+                target = mode
                 assertEquals(emptyList(), semantic(body), mode.name)
             }
-            for (mode in listOf(GeneratedProvider.OutputTarget.CPP, GeneratedProvider.OutputTarget.C)) {
-                GeneratedProvider.outputMode = mode
+            for (mode in listOf(CompilerTarget.CPP, CompilerTarget.C)) {
+                target = mode
                 assertRefused(body, "@_extern on the method 'recv': its class or struct 'Sock' must be extern itself")
             }
         } finally {
-            GeneratedProvider.outputMode = previous
+            target = previous
         }
     }
 }

@@ -1,7 +1,6 @@
 package net.exoad.kira
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
 import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.js.KiraJSCodeGenerator
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
@@ -465,8 +464,6 @@ class UserDeclarationShadowsMagicNameTest {
      */
     @Test
     fun cMinifiedOutputKeepsTheLibcCall() {
-        val previous = GeneratedProvider.minifyOutput
-        GeneratedProvider.minifyOutput = true
         val file = File.createTempFile("kira-shadow-min", ".c")
         try {
             KiraCCodeGenerator(libcNameUnit(utilIsPub = false, mainUsesUtil = false)).generate(file.path)
@@ -475,7 +472,6 @@ class UserDeclarationShadowsMagicNameTest {
             assertFalse(Regex("Float64 floor\\(").containsMatchIn(user), user)
             assertFalse(user.contains("floor_user"), user)
         } finally {
-            GeneratedProvider.minifyOutput = previous
             file.delete()
         }
     }

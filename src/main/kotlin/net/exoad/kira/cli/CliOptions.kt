@@ -1,7 +1,7 @@
 package net.exoad.kira.cli
 
+import net.exoad.kira.compiler.CompilerTarget
 import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
 
 internal const val TARGET_CHOICES = "c, cpp, js, py, none"
 
@@ -14,13 +14,13 @@ internal data class CliOptions(
     val dumps: List<DumpFlag> = emptyList(),
 )
 
-internal fun targetFromName(target: String): GeneratedProvider.OutputTarget? {
+internal fun targetFromName(target: String): CompilerTarget? {
     return when (target.lowercase()) {
-        "c", "native" -> GeneratedProvider.OutputTarget.C
-        "cpp", "c++" -> GeneratedProvider.OutputTarget.CPP
-        "js", "javascript" -> GeneratedProvider.OutputTarget.JS
-        "py", "python" -> GeneratedProvider.OutputTarget.PY
-        "none" -> GeneratedProvider.OutputTarget.NONE
+        "c", "native" -> CompilerTarget.C
+        "cpp", "c++" -> CompilerTarget.CPP
+        "js", "javascript" -> CompilerTarget.JS
+        "py", "python" -> CompilerTarget.PY
+        "none" -> CompilerTarget.NONE
         else -> null
     }
 }
@@ -29,10 +29,6 @@ internal fun targetFromName(target: String): GeneratedProvider.OutputTarget? {
 internal fun unknownTarget(target: String): Nothing {
     Diagnostics.Logging.warn("Kira", "Unknown target '$target' (expected $TARGET_CHOICES)")
     kotlin.system.exitProcess(1)
-}
-
-internal fun applyTargetOverride(target: String) {
-    GeneratedProvider.outputMode = targetFromName(target) ?: unknownTarget(target)
 }
 
 /**
