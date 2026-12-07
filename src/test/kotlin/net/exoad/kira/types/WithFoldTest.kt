@@ -1,7 +1,7 @@
 package net.exoad.kira.types
 
 import net.exoad.kira.compiler.analysis.types.Severity
-import net.exoad.kira.compiler.analysis.types.TyperOptions
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.fix.WithFix
 import net.exoad.kira.types.TyperTestSupport.expectDiagnostic
 import net.exoad.kira.types.TyperTestSupport.expectNoErrors

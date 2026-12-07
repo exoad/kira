@@ -1,9 +1,9 @@
 package net.exoad.kira.types
 
-import net.exoad.kira.compiler.analysis.types.BodyTyper
-import net.exoad.kira.compiler.analysis.types.KiraTyper
+import net.exoad.kira.compiler.analysis.types.typer.BodyTyper
+import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.TypedProgram
-import net.exoad.kira.compiler.analysis.types.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory

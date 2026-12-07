@@ -5,10 +5,10 @@ import net.exoad.kira.compiler.analysis.types.AliasSymbol
 import net.exoad.kira.compiler.analysis.types.ClassSymbol
 import net.exoad.kira.compiler.analysis.types.GlobalSymbol
 import net.exoad.kira.compiler.analysis.types.KType
-import net.exoad.kira.compiler.analysis.types.KiraTyper
+import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.ModuleGraph
 import net.exoad.kira.compiler.analysis.types.Severity
-import net.exoad.kira.compiler.analysis.types.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.compiler.frontend.parser.ast.elements.ConstTypeArg
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.Builder
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.BuilderExpr

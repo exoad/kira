@@ -1,7 +1,7 @@
 package net.exoad.kira.types
 
 import net.exoad.kira.compiler.analysis.types.Profile
-import net.exoad.kira.compiler.analysis.types.TyperOptions
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleLayout
 import net.exoad.kira.compiler.backend.codegen.cpp.CppOptions
 import net.exoad.kira.types.TyperTestSupport.module

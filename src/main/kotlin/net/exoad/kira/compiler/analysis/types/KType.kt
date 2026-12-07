@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 import java.math.BigInteger
 
 /**

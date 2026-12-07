@@ -2,7 +2,7 @@ package net.exoad.kira.compiler
 
 import net.exoad.kira.compiler.CompilerOptions
 import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
-import net.exoad.kira.compiler.analysis.semantic.KiraAstValidator
+import net.exoad.kira.compiler.analysis.validation.KiraAstValidator
 import net.exoad.kira.compiler.analysis.semantic.SemanticAnalyzerResults
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser

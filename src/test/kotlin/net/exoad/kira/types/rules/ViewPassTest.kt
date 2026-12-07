@@ -333,10 +333,10 @@ class ViewPassTest {
         // writeU32(p.from(20), crc32(p.slice(12, 8))): p is command's own Frame, a private place.
         val corpus = java.io.File("src/test/resources/cpp-golden")
         for (case in listOf("unilidar", "text")) {
-            val p = TyperTestSupport.project(java.io.File(corpus, case), net.exoad.kira.compiler.analysis.types.TyperMode.STRICT)
+            val p = TyperTestSupport.project(java.io.File(corpus, case), net.exoad.kira.compiler.analysis.types.typer.TyperMode.STRICT)
             assertTrue(view(p).isEmpty(), "$case:\n${TyperTestSupport.render(p)}")
         }
-        val p = TyperTestSupport.project(java.io.File(corpus, "unilidar"), net.exoad.kira.compiler.analysis.types.TyperMode.STRICT)
+        val p = TyperTestSupport.project(java.io.File(corpus, "unilidar"), net.exoad.kira.compiler.analysis.types.typer.TyperMode.STRICT)
         val slice = p.model.viewOrigins(BodyTestSupport.node<FunctionCallExpr>(p, "p.slice(12, 8)", "golden.unilidar:pilot.unilidar")).single() as ViewOrigin.Stored
         assertEquals(PlaceKind.PRIVATE, slice.kind)
         val packet = p.model.viewOrigins(BodyTestSupport.node<FunctionCallExpr>(p, "buf.from(at)", "golden.unilidar:pilot.unilidar")).single()

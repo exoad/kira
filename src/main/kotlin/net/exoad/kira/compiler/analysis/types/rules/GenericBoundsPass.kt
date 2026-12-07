@@ -1,8 +1,10 @@
 package net.exoad.kira.compiler.analysis.types.rules
 
+import net.exoad.kira.compiler.analysis.types.typer.*
+
 import net.exoad.kira.compiler.analysis.types.AstTree
 import net.exoad.kira.compiler.analysis.types.KType
-import net.exoad.kira.compiler.analysis.types.RulePass
+import net.exoad.kira.compiler.analysis.types.typer.RulePass
 import net.exoad.kira.compiler.analysis.types.TypeParamSymbol
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.analysis.types.containsError

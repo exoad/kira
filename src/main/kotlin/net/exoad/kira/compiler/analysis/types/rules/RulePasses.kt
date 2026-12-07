@@ -1,6 +1,8 @@
 package net.exoad.kira.compiler.analysis.types.rules
 
-import net.exoad.kira.compiler.analysis.types.RulePass
+import net.exoad.kira.compiler.analysis.types.typer.*
+
+import net.exoad.kira.compiler.analysis.types.typer.RulePass
 
 /**
  * The rule passes (design 3.4), in the order KiraTyper runs them after phase C. The four that

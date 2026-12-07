@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 /**
  * An implicit conversion the typer inserted at a use site (TypedModel.coercions, keyed by the
  * expression being converted). The C++ emitter spells each one; it never infers one itself.

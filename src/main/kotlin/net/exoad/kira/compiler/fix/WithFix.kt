@@ -1,6 +1,6 @@
 package net.exoad.kira.compiler.fix
 
-import net.exoad.kira.compiler.analysis.types.TyperOptions
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.analysis.types.rules.FoldJoin
 import net.exoad.kira.compiler.analysis.types.rules.FoldRun
 import net.exoad.kira.compiler.analysis.types.rules.Folds

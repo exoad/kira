@@ -1,9 +1,11 @@
-package net.exoad.kira.compiler.analysis.semantic
+package net.exoad.kira.compiler.analysis.validation
+
+import net.exoad.kira.compiler.analysis.semantic.*
 
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
 import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
-import net.exoad.kira.compiler.analysis.types.MemberResolver
+import net.exoad.kira.compiler.analysis.types.typer.MemberResolver
 import net.exoad.kira.compiler.frontend.IntrinsicTreeWalker
 import net.exoad.kira.compiler.frontend.lexer.Token
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode

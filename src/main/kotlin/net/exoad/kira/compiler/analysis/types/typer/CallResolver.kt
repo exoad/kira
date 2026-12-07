@@ -1,4 +1,6 @@
-package net.exoad.kira.compiler.analysis.types
+package net.exoad.kira.compiler.analysis.types.typer
+
+import net.exoad.kira.compiler.analysis.types.*
 
 import net.exoad.kira.compiler.frontend.parser.ast.elements.Identifier
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.Expr

@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.Expr
 
 /** What an `a[i]` indexes into; it decides the checked accessor and the overlap rule. */

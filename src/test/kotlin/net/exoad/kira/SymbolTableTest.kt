@@ -1,7 +1,7 @@
 package net.exoad.kira
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.semantic.KiraAstValidator
+import net.exoad.kira.compiler.analysis.validation.KiraAstValidator
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser
 import net.exoad.kira.compiler.frontend.preprocessor.KiraPreprocessor

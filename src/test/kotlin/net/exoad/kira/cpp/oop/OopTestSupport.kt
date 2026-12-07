@@ -1,7 +1,7 @@
 package net.exoad.kira.cpp.oop
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.semantic.KiraAstValidator
+import net.exoad.kira.compiler.analysis.validation.KiraAstValidator
 import net.exoad.kira.compiler.analysis.types.AstTree
 import net.exoad.kira.compiler.analysis.types.Capture
 import net.exoad.kira.compiler.analysis.types.ClassKind
@@ -10,12 +10,12 @@ import net.exoad.kira.compiler.analysis.types.FieldSymbol
 import net.exoad.kira.compiler.analysis.types.FnSymbol
 import net.exoad.kira.compiler.analysis.types.GlobalSymbol
 import net.exoad.kira.compiler.analysis.types.KType
-import net.exoad.kira.compiler.analysis.types.KiraTyper
+import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.LocalSymbol
 import net.exoad.kira.compiler.analysis.types.ParamSymbol
 import net.exoad.kira.compiler.analysis.types.TypedProgram
-import net.exoad.kira.compiler.analysis.types.TyperMode
-import net.exoad.kira.compiler.analysis.types.TyperOptions
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.backend.codegen.cpp.CppClassEmitter
 import net.exoad.kira.compiler.backend.codegen.cpp.CppDeclEmitter
 import net.exoad.kira.compiler.backend.codegen.cpp.CppDiagnostic

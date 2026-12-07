@@ -6,10 +6,10 @@ import net.exoad.kira.compiler.ModuleNames
 import net.exoad.kira.compiler.Project
 import net.exoad.kira.compiler.ProjectFile
 import net.exoad.kira.compiler.ProjectSources
-import net.exoad.kira.compiler.analysis.types.KiraTyper
+import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.TypedProgram
-import net.exoad.kira.compiler.analysis.types.TyperMode
-import net.exoad.kira.compiler.analysis.types.TyperOptions
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser
 import net.exoad.kira.compiler.frontend.preprocessor.KiraPreprocessor

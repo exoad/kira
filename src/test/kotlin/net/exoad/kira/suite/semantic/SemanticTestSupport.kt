@@ -35,7 +35,7 @@ object SemanticTestSupport {
             cu.addSource(filePath, ctx.content, tokens)
             net.exoad.kira.compiler.frontend.parser.KiraParser.parse(cu.getSource(filePath)!!)
         }
-        return net.exoad.kira.compiler.analysis.semantic.KiraAstValidator(cu).validateAST()
+        return net.exoad.kira.compiler.analysis.validation.KiraAstValidator(cu).validateAST()
     }
 
     fun messages(results: SemanticAnalyzerResults): List<String> =

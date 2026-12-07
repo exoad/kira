@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.Expr
 
 /** How a call reaches its callee; the C++ emitter picks the call form from this alone. */

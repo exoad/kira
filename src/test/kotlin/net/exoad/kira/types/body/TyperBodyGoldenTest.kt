@@ -1,7 +1,7 @@
 package net.exoad.kira.types.body
 
 import net.exoad.kira.compiler.analysis.types.TypedModelDumper
-import net.exoad.kira.compiler.analysis.types.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.types.TyperTestSupport
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory

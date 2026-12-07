@@ -1,7 +1,7 @@
 package net.exoad.kira.types.rules
 
-import net.exoad.kira.compiler.analysis.types.TyperMode
-import net.exoad.kira.compiler.analysis.types.TyperOptions
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.types.TyperTestSupport
 import net.exoad.kira.types.rules.RulesTestSupport.errors
 import net.exoad.kira.types.rules.RulesTestSupport.expectClean

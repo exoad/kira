@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.source.SourceContext
 import java.util.IdentityHashMap

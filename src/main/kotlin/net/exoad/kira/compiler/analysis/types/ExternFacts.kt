@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 /**
  * Whether C++ supplies this function's body (40-round3 R-G, the one predicate every reader
  * asks): an `@_extern` function or method (a member of an `@_extern` class carries

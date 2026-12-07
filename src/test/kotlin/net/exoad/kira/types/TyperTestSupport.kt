@@ -3,11 +3,11 @@ package net.exoad.kira.types
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.ProjectFile
 import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
-import net.exoad.kira.compiler.analysis.types.KiraTyper
+import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.TypeDiagnostic
 import net.exoad.kira.compiler.analysis.types.TypedProgram
-import net.exoad.kira.compiler.analysis.types.TyperMode
-import net.exoad.kira.compiler.analysis.types.TyperOptions
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
@@ -155,7 +155,7 @@ object TyperTestSupport {
     fun <T> phasesAAndB(block: () -> T): T {
         val body = KiraTyper.bodyTyper
         val rules = KiraTyper.rulePasses.toList()
-        KiraTyper.bodyTyper = net.exoad.kira.compiler.analysis.types.BodyTyper.NONE
+        KiraTyper.bodyTyper = net.exoad.kira.compiler.analysis.types.typer.BodyTyper.NONE
         KiraTyper.rulePasses.clear()
         try {
             return block()

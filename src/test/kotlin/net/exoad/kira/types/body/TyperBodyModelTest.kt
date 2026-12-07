@@ -17,7 +17,7 @@ import net.exoad.kira.compiler.analysis.types.LoopKind
 import net.exoad.kira.compiler.analysis.types.ParamSymbol
 import net.exoad.kira.compiler.analysis.types.Place
 import net.exoad.kira.compiler.analysis.types.Prim
-import net.exoad.kira.compiler.analysis.types.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.compiler.analysis.types.display
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.FunctionCallExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.IfExpr
@@ -336,7 +336,7 @@ class TyperBodyModelTest {
                 listOf(net.exoad.kira.compiler.frontend.parser.ast.statements.ReturnStatement(outer)),
             ),
         )
-        val p = net.exoad.kira.compiler.analysis.types.KiraTyper.run(unit, TyperMode.STRICT)
+        val p = net.exoad.kira.compiler.analysis.types.typer.KiraTyper.run(unit, TyperMode.STRICT)
         expectNoErrors(p)
         val rc = p.model.calls[inner]!!
         assertEquals(CallKind.MAGIC, rc.kind)

@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 import org.yaml.snakeyaml.Yaml
 import java.nio.file.Files
 import java.nio.file.Path

@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier

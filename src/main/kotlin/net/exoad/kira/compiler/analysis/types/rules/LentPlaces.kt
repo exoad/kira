@@ -1,5 +1,7 @@
 package net.exoad.kira.compiler.analysis.types.rules
 
+import net.exoad.kira.compiler.analysis.types.typer.*
+
 import net.exoad.kira.compiler.analysis.types.ArgBinding
 import net.exoad.kira.compiler.analysis.types.AstTree
 import net.exoad.kira.compiler.analysis.types.ClassSymbol
@@ -9,8 +11,8 @@ import net.exoad.kira.compiler.analysis.types.KType
 import net.exoad.kira.compiler.analysis.types.MemberRef
 import net.exoad.kira.compiler.analysis.types.Place
 import net.exoad.kira.compiler.analysis.types.ResolvedCall
-import net.exoad.kira.compiler.analysis.types.RulePass
-import net.exoad.kira.compiler.analysis.types.TypeFacts
+import net.exoad.kira.compiler.analysis.types.typer.RulePass
+import net.exoad.kira.compiler.analysis.types.typer.TypeFacts
 import net.exoad.kira.compiler.analysis.types.TypedModel
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode

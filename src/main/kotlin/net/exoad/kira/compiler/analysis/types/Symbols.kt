@@ -1,5 +1,6 @@
 package net.exoad.kira.compiler.analysis.types
 
+
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleLayout
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.FunctionDecl

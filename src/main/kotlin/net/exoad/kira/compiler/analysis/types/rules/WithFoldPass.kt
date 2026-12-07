@@ -1,5 +1,7 @@
 package net.exoad.kira.compiler.analysis.types.rules
 
+import net.exoad.kira.compiler.analysis.types.typer.*
+
 import net.exoad.kira.compiler.analysis.types.AstTree
 import net.exoad.kira.compiler.analysis.types.ClassKind
 import net.exoad.kira.compiler.analysis.types.ClassSymbol
@@ -9,8 +11,8 @@ import net.exoad.kira.compiler.analysis.types.KType
 import net.exoad.kira.compiler.analysis.types.LocalSymbol
 import net.exoad.kira.compiler.analysis.types.ModuleSymbol
 import net.exoad.kira.compiler.analysis.types.ParamSymbol
-import net.exoad.kira.compiler.analysis.types.PhaseC
-import net.exoad.kira.compiler.analysis.types.RulePass
+import net.exoad.kira.compiler.analysis.types.typer.PhaseC
+import net.exoad.kira.compiler.analysis.types.typer.RulePass
 import net.exoad.kira.compiler.analysis.types.Severity
 import net.exoad.kira.compiler.analysis.types.Symbol
 import net.exoad.kira.compiler.analysis.types.TypedProgram
@@ -58,7 +60,7 @@ internal class Folds(val runs: List<FoldRun>, val joins: List<FoldJoin>, val lef
 
 /**
  * The runs `x with { ... }` could hold ([WithFold.runs]), as the `rules.with.fold` hint. Only where the target lowers a
- * `with` (the py and cpp backends set [net.exoad.kira.compiler.analysis.types.TyperOptions.withFold]); only the project's own modules.
+ * `with` (the py and cpp backends set [net.exoad.kira.compiler.analysis.types.typer.TyperOptions.withFold]); only the project's own modules.
  */
 internal class WithFoldPass : RulePass {
     override val name: String = "withfold"
