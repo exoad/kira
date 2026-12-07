@@ -15,11 +15,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * A member with a body on a stdlib magic type is lowered on the py, JS and C++ targets when they have
- * no binding for it: the body is a helper `Str_startsTwice(self, prefix)`, and a bare call of another
- * member in that body is a call on `self`; on C++ a generic owner's helper is a template, one per
- * instantiation. C refuses the call (its lowering waits). The stdlib is a copy of kira/ with the
- * members added, so the program compiles against it; each target runs the CLI in a child JVM.
+ * A member with a body on a stdlib magic type is lowered on each target that has no binding for it:
+ * the body is a helper `Str_startsTwice(self, prefix)`, and a bare call of another member in that
+ * body is a call on `self`; on C++ a generic owner's helper is a template, one per instantiation.
+ * The stdlib is a copy of kira/ with the members added, so the program compiles against it; each
+ * target runs the CLI in a child JVM, then runs its output.
  */
 class BodiedMagicMemberLoweringTest {
 
@@ -77,7 +77,7 @@ class BodiedMagicMemberLoweringTest {
     /**
      * A helper the program calls from several places is written once per output unit: a Python or
      * JS redefinition is no error, so the count is what shows it. The C++ header has the prototype
-     * and the definition, two lines.
+     * and the definition, two lines; C has the same pair.
      */
     @Test
     fun aHelperIsWrittenOncePerOutputUnit() {
@@ -88,14 +88,22 @@ class BodiedMagicMemberLoweringTest {
         assertEquals(1, countOf(py, "def _k_kira_core_Str_startsTwice("), py)
         val hxx = File(build(dir, "cpp", "out-cpp"), "main.kira.hxx").readText()
         assertEquals(2, countOf(hxx, "inline bool Str_startsTwice("), hxx)
+        val c = File(build(dir, "c", "out-c"), "out.kira.c").readText()
+        assertEquals(2, countOf(c, "static Bool Str_startsTwice("), c)
     }
 
-    /** C lowers no body of a magic type yet: the call is refused at its line, never a call of a missing function. */
+    /** The C program's output, after it compiles and runs. */
+    private fun runC(out: File): String {
+        val cc = TestCompileSupport.findCCompiler()
+        assumeTrue(cc != null, "no C compiler")
+        val run = TestCompileSupport.compileAndRunC(File(out, "out.kira.c").readText(), cc!!)
+        assertEquals(0, run.compileResult.exitCode, run.compileResult.stderr)
+        return run.runResult!!.stdout.trim()
+    }
+
     @Test
-    fun cRefusesTheCall() {
-        val (code, output) = cli(project(), "c", "out-c")
-        assertEquals(1, code, output)
-        assertTrue(output.contains("a method written in Kira on the magic type 'Str' ('startsTwice') is not supported by the C backend"), output)
+    fun cLowersTheBodiesAndTheProgramRuns() {
+        assertEquals(EXPECTED, runC(build(project(), "c", "out-c")))
     }
 
     /**
@@ -165,12 +173,13 @@ class BodiedMagicMemberLoweringTest {
     }
 
     /**
-     * `this` in a body is the receiver: `self` on C++. JS and py refuse `this` in a body, as they
-     * refuse it everywhere, and C refuses the call, so this runs the target that lowers it.
+     * `this` in a body is the receiver: `self` on C and C++. JS and py refuse `this` in a body, as
+     * they refuse it everywhere, so this runs the two targets that lower it.
      */
     @Test
-    fun thisInABodyIsTheReceiverOnCpp() {
+    fun thisInABodyIsTheReceiverOnCAndCpp() {
         val dir = project(main = THIS_MAIN, members = THIS_MEMBERS)
+        assertEquals("1", runC(build(dir, "c", "out-c")))
         assertEquals("1", runCpp(build(dir, "cpp", "out-cpp")))
     }
 

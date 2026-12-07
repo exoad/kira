@@ -59,7 +59,7 @@ class BodiedMagicMemberRefusalTest {
     fun cRefusesACallToABodiedMemberOfAProgramsMagicType() {
         val (code, output) = run(project(), "c")
         assertEquals(1, code, output)
-        assertTrue(output.contains("a method written in Kira on the magic type 'Probe' ('twice') is not supported by the C backend"), output)
+        assertTrue(output.contains("a method written in Kira on the magic type 'Probe' ('twice') (the type has no C representation) is not supported by the C backend"), output)
     }
 
     @Test

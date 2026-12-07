@@ -123,6 +123,12 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
     /** Simple name -> Kira type name for print-format heuristics in the current unit. */
     internal val knownValueTypes = mutableMapOf<String, String>()
+    /** The magic type whose body is being emitted as a helper, or null: `this` and a bare member call there name `self`. */
+    internal var magicSelfType: String? = null
+    /** Helpers called so far whose definition is not written yet, and the names of all of them. */
+    internal val pendingMagicHelpers = ArrayDeque<CompilationUnit.BodiedMagicMember>()
+    internal val requestedMagicHelpers = mutableSetOf<String>()
+    internal val magicHelperPrototypes = mutableListOf<String>()
     /**
      * Simple name -> Kira type arguments of a container-typed value
      * (`entries: Map<Str, Int32>` records `[Str, Int32]`).
@@ -545,6 +551,16 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
             visitRootASTNodeSkippingTypes(source.ast)
         }
         callerModuleUri = null
+
+        // The helpers of magic types' bodies are written after the walk, then placed ahead of the
+        // user's code with their prototypes, so a call anywhere reaches a declared function.
+        val helpersStart = buffer.length
+        emitPendingMagicHelpers()
+        val helpers = buffer.substring(helpersStart)
+        buffer.delete(helpersStart, buffer.length)
+        if (helpers.isNotEmpty()) {
+            buffer.insert(bodyStart, magicHelperPrototypes.joinToString("\n", postfix = "\n\n") + helpers)
+        }
 
         if (requiredIncludes.isNotEmpty()) {
             val body = buffer.substring(bodyStart)
@@ -1818,6 +1834,10 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         userSymbols.clear()
         requiredIncludes.clear()
         knownValueTypes.clear()
+        magicSelfType = null
+        pendingMagicHelpers.clear()
+        requestedMagicHelpers.clear()
+        magicHelperPrototypes.clear()
         methodReturnTypes.clear()
         methodsBySimpleName.clear()
         fieldTypes.clear()
@@ -1901,6 +1921,8 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                     knownValueTypes[name] ?: methodReturnTypes[name]
                 }
             }
+            is StringLiteral -> "Str"
+            is ThisExpr -> magicSelfType
             is ObjectInitExpr -> typeNameOf(expr.typeName)
             // `xs[i]` has the container's declared element type.
             is ArrayIndexExpr -> receiverTypeArgs(expr.originExpr).firstOrNull()
@@ -2228,6 +2250,10 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         arg.accept(this)
         if (needsWiden) buffer.append(")")
         buffer.append(")")
+    }
+
+    override fun visitThisExpr(thisExpr: ThisExpr) {
+        emitThisExpr(thisExpr)
     }
 
     override fun visitFunctionCallExpr(functionCallExpr: FunctionCallExpr) {
