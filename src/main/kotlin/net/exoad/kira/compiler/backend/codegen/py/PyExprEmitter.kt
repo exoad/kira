@@ -56,6 +56,7 @@ import net.exoad.kira.compiler.frontend.parser.ast.expressions.TypeCastExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.TypeCheckExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.UnaryExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.WithExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.Builder
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.BuilderExpr
 import net.exoad.kira.compiler.frontend.parser.ast.literals.CharLiteral
 import net.exoad.kira.compiler.frontend.parser.ast.literals.FloatLiteral
@@ -822,6 +823,9 @@ internal fun PyModuleEmitter.construction(o: ObjectInitExpr, f: Frame): Py {
         return when {
             given.isEmpty() -> zeroValue(t, o).let { Py(it, if (it.contains(" * ")) PyPrec.MUL else if (it == "{}") PyPrec.ATOM else PyPrec.POSTFIX) }
             given.size == 1 && cls.name == "List" -> asValue(given[0].expr, f, Use.STORE)
+            // A Set's or Map's elements, made a builder of its own kind by the typer, are the builder's own text.
+            given.size == 1 && cls.name == "Map" && (given[0].expr as? BuilderExpr)?.kind == Builder.MAP -> builder(given[0].expr as BuilderExpr, f)
+            given.size == 1 && cls.name == "Set" && (given[0].expr as? BuilderExpr)?.kind == Builder.SET -> builder(given[0].expr as BuilderExpr, f)
             given.size == 1 && cls.name == "Map" -> call("dict", asValue(given[0].expr, f, Use.STORE).text)
             given.size == 1 && cls.name == "Set" -> Py("dict.fromkeys(${expr(given[0].expr, f).text})", PyPrec.POSTFIX)
             else -> refusePy(o, "${article(cls.name)} construction with these values")

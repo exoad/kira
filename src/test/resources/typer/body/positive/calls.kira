@@ -54,7 +54,7 @@ pub calls: () Void {
     at: Maybe<Size> { s.find("b") }          // @type Maybe<Size> call=MAGIC(Str.find)
     pe: Str { s.padEnd(5, '.') }             // @type Str call=MAGIC(Str.padEnd)
     ts: Str { s.trimStart() + s.trimEnd() }  // @type Str call=MAGIC(Str.trimStart) @ s.trimStart()
-    ws: List<Str> { s.splitWhitespace() }    // @type List<Str> call=MAGIC(Str.splitWhitespace)
+    ws: List<Str> { s.splitWhitespace() }    // @type List<Str>; @type List<Str> call=MAGIC(Str.splitWhitespace) @ s.splitWhitespace()
     rp: Str { s.replace("b", "") }           // @type Str call=MAGIC(Str.replace)
     hexv: Maybe<Int64> { s.toInt64Radix(16) } // @type Maybe<Int64> call=MAGIC(Str.toInt64Radix)
     names: List<Str> { @listOf("a", "b") }

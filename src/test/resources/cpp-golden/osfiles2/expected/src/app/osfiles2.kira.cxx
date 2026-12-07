@@ -14,7 +14,7 @@ namespace osfiles2
 
     kira::Str dirOf(const kira::Str& path)
     {
-        const kira::List<kira::Str> parts = kira::str::split(kira::Str(kira::str::replace(path, "\\", "/")), "/");
+        const kira::List<kira::Str> parts = kira::List<kira::Str>(kira::str::split(kira::Str(kira::str::replace(path, "\\", "/")), "/"));
         const kira::Size last{parts.size() - 1};
         kira::List<kira::Str> kept = {};
         for(kira::Size i = 0, i_end = last; i < i_end; ++i)

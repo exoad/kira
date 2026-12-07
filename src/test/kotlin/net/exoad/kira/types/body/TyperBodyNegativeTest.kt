@@ -321,7 +321,7 @@ class TyperBodyNegativeTest {
         assertTrue(p.diagnostics.single().message.contains("BL.v.size() is not ('size' runs at run time: its C++ binding is not constexpr)"), p.diagnostics.single().message)
         val q = snippet("pub Box<T>: Struct {\n    pub v: T\n}\npub BL: Box<List<Int32>> { Box<List<Int32>> { @listOf() } }\npub BLV: List<Int32> { BL.v }")
         assertEquals(listOf("types.const.not-constant"), q.diagnostics.map { it.code }, TyperTestSupport.render(q))
-        assertTrue(q.diagnostics.single().message.contains("BL.v is not ('BL' is built at run time: Box<List<Int32>> is no literal type in C++)"), q.diagnostics.single().message)
+        assertTrue(q.diagnostics.single().message.contains("List<Int32> { BL.v } is not ('BL' is built at run time: Box<List<Int32>> is no literal type in C++)"), q.diagnostics.single().message)
     }
 
     @Test

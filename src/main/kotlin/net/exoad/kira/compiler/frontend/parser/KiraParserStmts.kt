@@ -295,7 +295,11 @@ internal fun KiraParser.parseDeclaration(modifiers: Map<Modifier, SourcePosition
             // The braces hold the value (`x: Foo { f() }` is `x: Foo = f()`, for `Mutable<U>` a U), or, with a name or several values, the construction's arguments.
             val again = reparseType(typeStart).let { mutableInner(it) ?: it }
             val body = parseObjectInitBody(context.astOrigins[again] ?: origin, again, declaration = true)
-            value = if (body.positionalArgs.size == 1 && body.namedArgs.isEmpty()) body.positionalArgs[0] else body
+            // (A List, Set or Map keeps its one value in the construction: an element or a collection to copy is for the typer to tell. An old
+            // collection value, a `with`, or a collection construction as the one value stays the declaration value it was.)
+            val only = body.positionalArgs.singleOrNull()
+            val lone = only != null && body.namedArgs.isEmpty() && (!namesCollection(again) || keepsLoneValue(only))
+            value = if (lone) only else body
             while (at(Token.Type.K_WITH)) value = parseWithExpr(value!!)
         } else if (at(Token.Type.S_EQUAL)) {
             oldEqual = peek()
@@ -366,6 +370,21 @@ internal fun KiraParser.startsImportOrAlias() : Boolean {
             else -> false
         }
     }
+
+/** The containers whose braces take their elements (`List<T> { a, b }`), so a lone value in them is for the typer to place. */
+private val COLLECTION_NAMES = setOf("List", "Set", "Map")
+
+/** Whether [t] is a correctly shaped `List`, `Set` or `Map` (the types whose braces take elements), qualified or not. */
+private fun namesCollection(t: Type): Boolean {
+    val id = t.identifier as? Identifier ?: return false
+    if (id is IntrinsicExpr) return false
+    val name = id.value.substringAfterLast('.')
+    if (name !in COLLECTION_NAMES) return false
+    return t.children.size == if (name == "Map") 2 else 1
+}
+
+/** A lone value that was the declaration's value before collections took their braces' elements: an old builder, a `with`, or a collection construction. */
+private fun keepsLoneValue(e: Expr): Boolean = e is WithExpr || e is BuilderExpr || (e is ObjectInitExpr && namesCollection(e.typeName))
 
 internal fun KiraParser.startsDeclaration() : Boolean {
         val named = at(Token.Type.IDENTIFIER) ||

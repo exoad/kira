@@ -376,7 +376,8 @@ class MutabilityTest {
 
             pub f: () Int32 {
                 a: Mutable<List<Int32>> { @listOf(1, 2) }
-                b: Mutable<List<Int32>> { a }
+                b: Mutable<List<Int32>> { }
+                b = a
                 b.add(3)
                 bag: Bag { }
                 bag.items = a
@@ -393,7 +394,7 @@ class MutabilityTest {
             }
             """,
         )
-        assertTrue(refused.any { it.contains("copied from 'a' into 'b'") }, refused.toString())
+        assertTrue(refused.any { it.contains("copied from 'a' into b") }, refused.toString())
         assertTrue(refused.any { it.contains("copied from 'a' into bag.items") }, refused.toString())
         assertTrue(refused.any { it.contains("copied from 'a' into rows") }, refused.toString())
         assertTrue(refused.any { it.contains("a lambda captures 'a'") }, refused.toString())

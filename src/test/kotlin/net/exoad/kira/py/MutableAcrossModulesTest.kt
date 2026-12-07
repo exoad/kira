@@ -178,8 +178,8 @@ class MutableAcrossModulesTest {
         }
         val plain = refused("    a: List<Int32> { @listOf(1, 2) }\n    fill(a)\n    a.size() as Int32")
         assertTrue(plain.any { it.contains("'a' passed to 'fill', which changes it, from a binding that is not Mutable") }, plain.toString())
-        val copied = refused("    a: Mutable<List<Int32>> { @listOf(1, 2) }\n    b: Mutable<List<Int32>> { a }\n    fill(b)\n    total: Size { a.size() + b.size() }\n    total as Int32")
-        assertTrue(copied.any { it.contains("copied from 'a' into 'b'") }, copied.toString())
+        val copied = refused("    a: Mutable<List<Int32>> { @listOf(1, 2) }\n    b: Mutable<List<Int32>> { }\n    b = a\n    fill(b)\n    total: Size { a.size() + b.size() }\n    total as Int32")
+        assertTrue(copied.any { it.contains("copied from 'a' into b") }, copied.toString())
         assertEquals(emptyList(), refused("    a: Mutable<List<Int32>> { @listOf(1, 2) }\n    fill(a)\n    a.size() as Int32"))
         // The nested Mutable type is a top-level class whose changing function is not const and whose reader is;
         // a run-time `== Mutable<Tool>` is lowered on py only, and C++ says so.

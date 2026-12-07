@@ -64,6 +64,9 @@ internal class CallResolver(private val c: PhaseC) {
     /** Containers a `T { }` constructs empty: their `require` storage field is not required. */
     private val emptyConstructible = setOf("List", "Map", "Set", "Stack", "Queue", "Deque")
 
+    /** The containers whose braces take their elements. */
+    private val COLLECTIONS = setOf("List", "Set", "Map")
+
     fun call(e: FunctionCallExpr, hint: KType?, ctx: BodyContext, scope: Scope): KType = when (val name = e.name) {
         is IntrinsicExpr -> if (name.intrinsicKey.name == "_trace_") print(e, null, ctx, scope) else {
             argsOnly(e, ctx, scope)
@@ -1183,14 +1186,26 @@ internal class CallResolver(private val c: PhaseC) {
         val enforceRequire = !magic || cls.name !in emptyConstructible
         val slots = arrayOfNulls<FieldInit.Given>(fields.size)
         val order = mutableListOf<Int>()
-        if (e.positionalArgs.size > fields.size) {
+        // A collection's braces take its elements (or one collection to copy), made into its `values` (BuilderTyper.collection).
+        val collectionArity = if (cls.name == "Map") 2 else 1
+        val collected = if (magic && cls.module.isStdlib && cls.name in COLLECTIONS && nominal.typeArgs().size == collectionArity && e.namedArgs.isEmpty() && e.positionalArgs.isNotEmpty() && fields.size == 1) {
+            c.builders.collection(e, nominal, cls.name, ctx, scope).also { if (it.values == null) return t }.values
+        } else {
+            null
+        }
+        if (collected != null) {
+            slots[0] = FieldInit.Given(fields[0], collected, named = false)
+            order.add(0)
+        }
+        val positional = if (collected != null) emptyList() else e.positionalArgs
+        if (positional.size > fields.size) {
             c.report(
                 "types.init.arity",
-                "${t.display()} has ${fields.size} field${if (fields.size == 1) "" else "s"}, but ${e.positionalArgs.size} positional values were given.",
+                "${t.display()} has ${fields.size} field${if (fields.size == 1) "" else "s"}, but ${positional.size} positional values were given.",
                 e,
             )
         }
-        e.positionalArgs.forEachIndexed { i, v ->
+        positional.forEachIndexed { i, v ->
             if (i >= fields.size) {
                 c.exprs.synth(v, ctx, scope)
                 return@forEachIndexed

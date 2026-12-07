@@ -551,12 +551,12 @@ class CounterFixTest {
         // A parameter's list is the caller's too: a call into the program's own code may reach it, with an effect or without.
         left(over("", "note(xs[i])", top, "xs: List<Int32>"), Reason.BOUND_SHARED)
         left(over(t, "t += twice(xs[i])", top, "xs: List<Int32>"), Reason.BOUND_SHARED)
-        // So is a list a call answered, and a list another name was given.
-        left(over("    xs: List<Int32> { made() }\n", "note(xs[i])", top), Reason.BOUND_SHARED)
-        left(over(freshList + "    ys: List<Int32> { xs }\n", "note(xs[i])", top), Reason.BOUND_SHARED)
+        // A list a call answered is copied into a construction, so this one is the function's alone; a list another name was given is not.
+        assertEquals(1, fix(over("    xs: List<Int32> { made() }\n", "note(xs[i])", top)).fixed)
+        left(over(freshList + "    ys: Mutable<List<Int32>> { }\n    ys = xs\n", "note(xs[i])", top), Reason.BOUND_SHARED)
         // A stdlib call that changes a list of the same type may change this one: another parameter, and the other name of this one.
         left(over("", "if i > 5 {\n            ys.add(1)\n        }", top, "xs: List<Int32>, ys: List<Int32>"), Reason.BOUND_SHARED)
-        val shared = left(over(freshList + "    ys: List<Int32> { xs }\n", "if ys.size() < 6 {\n            ys.add(1)\n        }", top), Reason.BOUND_SHARED)
+        val shared = left(over(freshList + "    ys: Mutable<List<Int32>> { }\n    ys = xs\n", "if ys.size() < 6 {\n            ys.add(1)\n        }", top), Reason.BOUND_SHARED)
         assertTrue(shared.message.contains("calls `add` on a value that may be the same"), shared.message)
         // One of another type, and one this function alone holds, cannot be it.
         assertEquals(1, fix(over("", "names.add(\"a\")", top, "xs: List<Int32>, names: List<Str>")).fixed)
@@ -585,7 +585,7 @@ class CounterFixTest {
     @Test
     fun theLoopOverAListAnotherNameGrowsRunsLongerThanItsRangeWould() {
         // Why a shared list is left: the counter sees the list grow through its other name, and a range would not.
-        val src = over(freshList + "    ys: List<Int32> { xs }\n", "trace(i)\n        if ys.size() < 5 {\n            ys.add(1)\n        }").replace("pub run:", "pub main:")
+        val src = over(freshList + "    ys: Mutable<List<Int32>> { }\n    ys = xs\n", "trace(i)\n        if ys.size() < 5 {\n            ys.add(1)\n        }").replace("pub run:", "pub main:")
         assertEquals("0\n1\n2\n3\n4\n", runPy(src))
         assertEquals(0, CounterFix.fixSnippet(src).fixed)
     }

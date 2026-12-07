@@ -25,7 +25,7 @@ namespace jsondoc
 
     kira::Str shown(const kira::Str& s)
     {
-        const kira::List<std::uint8_t> b = kira::str::bytes(s);
+        const kira::List<std::uint8_t> b = kira::List<std::uint8_t>(kira::str::bytes(s));
         kira::Str out = "";
         kira::Size i{0};
         while(i < b.size())
@@ -51,7 +51,7 @@ namespace jsondoc
     kira::Str piece(const kira::Rc<Rng>& r)
     {
         const std::uint64_t k{r->below(24)};
-        const kira::List<kira::Str> p = pieces();
+        const kira::List<kira::Str> p = kira::List<kira::Str>(pieces());
         return k < static_cast<std::uint64_t>(p.size()) ? kira::Str(kira::at(p, static_cast<kira::Size>(k))) : k < 22 ? kira::cat(static_cast<char>(static_cast<std::uint8_t>(r->below(32)))) : kira::cat(static_cast<char>(127));
     }
 
@@ -87,7 +87,7 @@ namespace jsondoc
         }
         else
         {
-            const kira::List<double> edges = floatEdges(0.0);
+            const kira::List<double> edges = kira::List<double>(floatEdges(0.0));
             return kira::at(edges, static_cast<kira::Size>(r->below(static_cast<std::uint64_t>(edges.size()))));
         }
     }
@@ -113,7 +113,7 @@ namespace jsondoc
         const std::uint64_t k{r->below(4)};
         if(k == 0)
         {
-            const kira::List<std::int64_t> edges = intEdges();
+            const kira::List<std::int64_t> edges = kira::List<std::int64_t>(intEdges());
             return kira::at(edges, static_cast<kira::Size>(r->below(static_cast<std::uint64_t>(edges.size()))));
         }
         else
@@ -183,7 +183,7 @@ namespace jsondoc
 
     kira::Str mutated(const kira::Rc<Rng>& r, const kira::Str& doc)
     {
-        kira::List<std::uint8_t> b = kira::str::bytes(doc);
+        kira::List<std::uint8_t> b = kira::List<std::uint8_t>(kira::str::bytes(doc));
         std::uint64_t times{r->below(3) + 1};
         while(times > 0)
         {
@@ -195,7 +195,7 @@ namespace jsondoc
             {
                 if(i == at && k == 2)
                 {
-                    const kira::List<std::uint8_t> j = junk();
+                    const kira::List<std::uint8_t> j = kira::List<std::uint8_t>(junk());
                     out.push_back(kira::at(j, static_cast<kira::Size>(r->below(static_cast<std::uint64_t>(j.size())))));
                 }
                 if(!(i == at && k == 0) && !(i >= at && k == 1))
@@ -250,7 +250,7 @@ namespace jsondoc
 
   void Digest::add(const kira::Str& s)
   {
-      const kira::List<std::uint8_t> b = kira::str::bytes(s);
+      const kira::List<std::uint8_t> b = kira::List<std::uint8_t>(kira::str::bytes(s));
       kira::Size i{0};
       while(i < b.size())
       {
@@ -337,7 +337,7 @@ namespace jsondoc
       kira::trace(shown(kira::Str(o->pretty(0, false))));
       kira::trace(shown(kira::Str(o->pretty(4, false))));
       const kira::Rc<kira::json::Json> floats = kira::json::arr();
-      const kira::List<double> fs = floatEdges(0.0);
+      const kira::List<double> fs = kira::List<double>(floatEdges(0.0));
       kira::Size i{0};
       while(i < fs.size())
       {
@@ -346,7 +346,7 @@ namespace jsondoc
       }
       kira::trace(kira::Str(floats->dump()));
       const kira::Rc<kira::json::Json> ints = kira::json::arr();
-      const kira::List<std::int64_t> ns = intEdges();
+      const kira::List<std::int64_t> ns = kira::List<std::int64_t>(intEdges());
       i = 0;
       while(i < ns.size())
       {
@@ -408,7 +408,7 @@ namespace jsondoc
       const kira::Rc<kira::json::Json> other = shared;
       other->put("x", kira::json::ofInt(1));
       const kira::List<kira::Rc<kira::json::Json>> xs = {shared};
-      kira::List<kira::Rc<kira::json::Json>> ys = kira::list::clone(kira::view(xs));
+      kira::List<kira::Rc<kira::json::Json>> ys = kira::List<kira::Rc<kira::json::Json>>(kira::list::clone(kira::view(xs)));
       ys.push_back(kira::json::null());
       kira::at(ys, 0)->put("y", kira::json::ofInt(2));
       const kira::Rc<Holder> h = std::make_shared<Holder>(shared);
