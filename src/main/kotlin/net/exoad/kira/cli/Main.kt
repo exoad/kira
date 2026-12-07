@@ -18,7 +18,7 @@ import net.exoad.kira.compiler.backend.codegen.py.KiraPyBackend
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser
 import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct
-import net.exoad.kira.compiler.frontend.parser.ast.XMLASTVisitorKira
+import net.exoad.kira.compiler.analysis.dump.XMLASTVisitorKira
 import net.exoad.kira.compiler.frontend.preprocessor.KiraPreprocessor
 import net.exoad.kira.utils.Chronos
 import net.exoad.kira.utils.EnglishUtils

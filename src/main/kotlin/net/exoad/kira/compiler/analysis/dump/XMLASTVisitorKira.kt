@@ -1,5 +1,8 @@
-package net.exoad.kira.compiler.frontend.parser.ast
+package net.exoad.kira.compiler.analysis.dump
 
+import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
+import net.exoad.kira.compiler.frontend.parser.ast.KiraASTVisitor
+import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.*
 import net.exoad.kira.compiler.frontend.parser.ast.elements.AnonymousIdentifier
 import net.exoad.kira.compiler.frontend.parser.ast.elements.Identifier

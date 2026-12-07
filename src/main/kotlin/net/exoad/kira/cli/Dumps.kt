@@ -6,7 +6,7 @@ import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.analysis.dump.TypedModelDumper
-import net.exoad.kira.compiler.frontend.parser.ast.XMLASTVisitorKira
+import net.exoad.kira.compiler.analysis.dump.XMLASTVisitorKira
 import java.io.File
 import java.nio.file.Path
 
