@@ -29,7 +29,7 @@ class ParserSmokeTest {
         // dump AST as XML to repository root for inspection
         val astOut = File("ast.kira.xml")
         astOut.writeText(XMLASTVisitorKira.build(srcWithTokens.ast))
-//        val semanticAnalyzer = KiraSemanticAnalyzer(cu)
+//        val semanticAnalyzer = KiraAstValidator(cu)
 //        val semOut = File("build/tmp/semantic_dump.txt")
 //        semOut.parentFile.mkdirs()
 //        try {

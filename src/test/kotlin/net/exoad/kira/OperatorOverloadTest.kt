@@ -215,7 +215,7 @@ class OperatorOverloadTest {
     @Test
     fun aModuleLevelMemberFormNameFailsTheSemanticPassOnCAndJS() {
         // w2-9-1-parse significant issue #1: `--target c` and `--target js` run
-        // `KiraSemanticAnalyzer`, never `KiraTyper`/`DeclarationCollector`. A module-level
+        // `KiraAstValidator`, never `KiraTyper`/`DeclarationCollector`. A module-level
         // `@_op_add_` (the *member* spelling) must fail here too, or `Main.kt`'s "backend emit
         // only after a clean semantic pass" gate never trips and the C/JS emitters run anyway,
         // each calling a function named `op_add` that this declaration never defines.
@@ -243,7 +243,7 @@ class OperatorOverloadTest {
     @Test
     fun aModuleLevelMemberFormStubFailsTheSemanticPassOnCAndJS() {
         // w2-9-1-parse round 2, significant issue #1: the test above uses a *body*, and
-        // `KiraSemanticAnalyzer.visitFunctionDecl` used to return on `functionDecl.isStub()`
+        // `KiraAstValidator.visitFunctionDecl` used to return on `functionDecl.isStub()`
         // before ever reaching the ops.member-scope pump, so a body-less module-level
         // `@_op_add_` (a plain declaration, no `{ ... }`) passed this pass clean on both C and
         // JS. `kira --target c`/`--target js` exited 0 with 'Done' and no diagnostic; the C

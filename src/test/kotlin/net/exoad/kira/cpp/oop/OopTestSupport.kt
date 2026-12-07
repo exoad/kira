@@ -1,7 +1,7 @@
 package net.exoad.kira.cpp.oop
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.semantic.KiraSemanticAnalyzer
+import net.exoad.kira.compiler.analysis.semantic.KiraAstValidator
 import net.exoad.kira.compiler.analysis.types.AstTree
 import net.exoad.kira.compiler.analysis.types.Capture
 import net.exoad.kira.compiler.analysis.types.ClassKind
@@ -374,7 +374,7 @@ object OopTestSupport {
             ctx = unit.addSource(canonical, ctx.content, tokens)
             KiraParser.parse(ctx)
         }
-        val semantic = KiraSemanticAnalyzer(unit).validateAST()
+        val semantic = KiraAstValidator(unit).validateAST()
         if (semantic.diagnostics.isNotEmpty()) {
             fail("${case.name}: the semantic pass refused the case:\n${semantic.diagnostics.joinToString("\n")}")
         }

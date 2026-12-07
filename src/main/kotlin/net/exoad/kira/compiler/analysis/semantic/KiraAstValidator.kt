@@ -25,10 +25,10 @@ import net.exoad.kira.utils.EnglishUtils
 import java.util.IdentityHashMap
 
 /**
- * The 4th phase after the parsing process that traverses the generated AST by the [net.exoad.kira.compiler.frontend.parser.KiraParser]
- * to make sure everything follows the rules of the language and everything makes sense.
+ * The fourth phase after parsing: walks the AST [net.exoad.kira.compiler.frontend.parser.KiraParser] built and
+ * validates that it follows the language's grammar and declaration rules.
  */
-class KiraSemanticAnalyzer(private val compilationUnit: CompilationUnit) : KiraASTVisitorWithDefaults(), IntrinsicTreeWalker {
+class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVisitorWithDefaults(), IntrinsicTreeWalker {
     private val diagnosticsPump = mutableListOf<DiagnosticsException>()
     lateinit var context: SourceContext
 
@@ -136,7 +136,7 @@ class KiraSemanticAnalyzer(private val compilationUnit: CompilationUnit) : KiraA
             // choose a context to attach the diagnostic to; prefer the current one if available
             diagnosticsPump.add(
                 Diagnostics.recordPanic(
-                    "KiraSemanticAnalyzer",
+                    "KiraAstValidator",
                     "Exception during semantic analysis: ${e.message}",
                     cause = e,
                     location = SourcePosition.UNKNOWN,

@@ -2,7 +2,7 @@ package net.exoad.kira
 
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.CompilerOptions
-import net.exoad.kira.compiler.analysis.semantic.KiraSemanticAnalyzer
+import net.exoad.kira.compiler.analysis.semantic.KiraAstValidator
 import net.exoad.kira.compiler.analysis.semantic.SemanticAnalyzerResults
 import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.js.KiraJSCodeGenerator
@@ -59,7 +59,7 @@ object TestCompileSupport {
         net.exoad.kira.compiler.UnitLink.link(cu)
 
         val semantics = if (runSemantic) {
-            KiraSemanticAnalyzer(cu).validateAST()
+            KiraAstValidator(cu).validateAST()
         } else {
             null
         }

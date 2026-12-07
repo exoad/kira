@@ -208,7 +208,7 @@ object OperatorIntrinsics {
 
     /**
      * True when [name] is the pre-W2.9 free form (`op_add`, ...), never the member form. Used
-     * by `KiraSemanticAnalyzer` to warn `ops.free-form` on a module-level `@op_*` declaration
+     * by `KiraAstValidator` to warn `ops.free-form` on a module-level `@op_*` declaration
      * (1.3.5).
      */
     fun isFreeOperatorName(name: String): Boolean = name in freeNames

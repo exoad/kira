@@ -9,7 +9,7 @@ import net.exoad.kira.compiler.ProjectFile
 import net.exoad.kira.compiler.ProjectSources
 import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
 import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
-import net.exoad.kira.compiler.analysis.semantic.KiraSemanticAnalyzer
+import net.exoad.kira.compiler.analysis.semantic.KiraAstValidator
 import net.exoad.kira.compiler.analysis.semantic.SemanticScope
 import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.cpp.KiraCppBackend
@@ -199,7 +199,7 @@ fun main(args: Array<String>) {
         }
 
         // Semantics before any backend emit so bad programs do not produce half-written C.
-        val semanticAnalyzer = KiraSemanticAnalyzer(compilationUnit)
+        val semanticAnalyzer = KiraAstValidator(compilationUnit)
         val semanticAnalyzerResults = semanticAnalyzer.validateAST()
         val diagnosticCount = semanticAnalyzerResults.diagnostics.size
         if (diagnosticCount > 0) {

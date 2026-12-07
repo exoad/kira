@@ -1,7 +1,7 @@
 package net.exoad.kira
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.semantic.KiraSemanticAnalyzer
+import net.exoad.kira.compiler.analysis.semantic.KiraAstValidator
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser
 import net.exoad.kira.compiler.frontend.preprocessor.KiraPreprocessor
@@ -47,7 +47,7 @@ class SymbolTableTest {
             intrOut.appendText("\n")
         }
 
-        val semanticAnalyzer = KiraSemanticAnalyzer(cu)
+        val semanticAnalyzer = KiraAstValidator(cu)
         val semOut = File("build/tmp/diagnostics_test.txt")
         val symOut = File("build/tmp/symbols_after_semantic.txt")
         semOut.parentFile.mkdirs()

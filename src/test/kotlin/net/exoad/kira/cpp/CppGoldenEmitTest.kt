@@ -1,7 +1,7 @@
 package net.exoad.kira.cpp
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.semantic.KiraSemanticAnalyzer
+import net.exoad.kira.compiler.analysis.semantic.KiraAstValidator
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleEmitterFactory
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleLayout
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleRef
@@ -81,7 +81,7 @@ class CppGoldenEmitTest {
             ctx = unit.addSource(canonical, ctx.content, tokens)
             KiraParser.parse(ctx)
         }
-        val semantic = KiraSemanticAnalyzer(unit).validateAST()
+        val semantic = KiraAstValidator(unit).validateAST()
         assertTrue(semantic.diagnostics.isEmpty(), "${case.name}: the semantic pass refused the case:\n${semantic.diagnostics.joinToString("\n")}")
 
         val options = KiraCppBackend.buildOptions(project, null)
