@@ -1,9 +1,9 @@
 package net.exoad.kira.suite.parser
 
 import net.exoad.kira.TestCompileSupport
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
-import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
-import net.exoad.kira.compiler.analysis.types.KiraUnparser
+import net.exoad.kira.compiler.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.DiagnosticsException
+import net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct

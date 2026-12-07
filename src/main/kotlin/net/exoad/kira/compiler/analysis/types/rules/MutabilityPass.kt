@@ -7,7 +7,7 @@ import net.exoad.kira.compiler.analysis.types.Capture
 import net.exoad.kira.compiler.analysis.types.ClassSymbol
 import net.exoad.kira.compiler.analysis.types.IndexKind
 import net.exoad.kira.compiler.analysis.types.KType
-import net.exoad.kira.compiler.analysis.types.KiraUnparser
+import net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser
 import net.exoad.kira.compiler.analysis.types.Place
 import net.exoad.kira.compiler.analysis.types.typer.RulePass
 import net.exoad.kira.compiler.analysis.types.TypedProgram

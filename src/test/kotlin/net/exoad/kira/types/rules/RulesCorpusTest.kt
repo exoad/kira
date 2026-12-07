@@ -7,7 +7,7 @@ import net.exoad.kira.compiler.analysis.types.ClassKind
 import net.exoad.kira.compiler.analysis.types.Effect
 import net.exoad.kira.compiler.analysis.types.FnSymbol
 import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
-import net.exoad.kira.compiler.analysis.types.KiraUnparser
+import net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.compiler.analysis.types.typer.TyperOptions

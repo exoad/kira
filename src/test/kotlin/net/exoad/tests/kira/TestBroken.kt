@@ -1,6 +1,6 @@
 package net.exoad.tests.kira
 
-import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
+import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser
 import net.exoad.kira.source.SourceContext

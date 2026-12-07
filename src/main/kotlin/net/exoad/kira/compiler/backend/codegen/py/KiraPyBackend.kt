@@ -1,7 +1,7 @@
 package net.exoad.kira.compiler.backend.codegen.py
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.Diagnostics
 import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.ModuleSymbol
 import net.exoad.kira.compiler.analysis.types.typer.TyperMode

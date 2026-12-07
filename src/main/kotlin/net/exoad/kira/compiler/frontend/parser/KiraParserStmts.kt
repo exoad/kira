@@ -2,7 +2,7 @@ package net.exoad.kira.compiler.frontend.parser
 
 
 import net.exoad.kira.compiler.analysis.types.Builtins
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.Diagnostics
 import net.exoad.kira.compiler.frontend.lexer.Token
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode

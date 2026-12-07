@@ -96,7 +96,7 @@ class NamingPassTest {
         )
         assertTrue(p.diagnostics.any { it.message.contains("did you mean 'doThing'") }, p.diagnostics.joinToString("\n") { it.render() })
         // A type's name is PascalCase or it declares no type: `point: Any { }` is refused as it parses.
-        val e = assertThrows<net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException> { snippet("pub point: Any {\n    pub x: Int32 { 0 }\n}") }
+        val e = assertThrows<net.exoad.kira.compiler.diagnostics.DiagnosticsException> { snippet("pub point: Any {\n    pub x: Int32 { 0 }\n}") }
         assertEquals("parse.type.name", e.tag)
         assertTrue(p.diagnostics.any { it.message.contains("did you mean 'myVar'") })
     }

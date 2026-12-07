@@ -3,10 +3,10 @@ package net.exoad.kira.compiler.analysis.validation
 import net.exoad.kira.compiler.analysis.semantic.*
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
-import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
+import net.exoad.kira.compiler.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.analysis.types.typer.MemberResolver
-import net.exoad.kira.compiler.frontend.IntrinsicTreeWalker
+import net.exoad.kira.compiler.analysis.validation.IntrinsicTreeWalker
 import net.exoad.kira.compiler.frontend.lexer.Token
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.KiraASTVisitorWithDefaults
@@ -77,7 +77,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         }
     }
 
-    fun validateAST(): SemanticAnalyzerResults {
+    fun validateAST(): ValidatorResults {
         net.exoad.kira.compiler.UnitLink.link(compilationUnit)
         try {
             // Callable signatures first, so a named-argument call can bind
@@ -147,10 +147,10 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
                         ?: throw e
                 )
             )
-            return SemanticAnalyzerResults(diagnosticsPump, compilationUnit.symbolTable, false)
+            return ValidatorResults(diagnosticsPump, compilationUnit.symbolTable, false)
         }
 
-        return SemanticAnalyzerResults(diagnosticsPump, compilationUnit.symbolTable, diagnosticsPump.isEmpty())
+        return ValidatorResults(diagnosticsPump, compilationUnit.symbolTable, diagnosticsPump.isEmpty())
     }
 
     private fun pump(message: String, location: SourcePosition, selectorLength: Int = 1, help: String = "") {

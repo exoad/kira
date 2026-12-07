@@ -4,7 +4,7 @@ import net.exoad.kira.compiler.Project
 import net.exoad.kira.compiler.ProjectFile
 import net.exoad.kira.compiler.ProjectSources
 import net.exoad.kira.compiler.TypeCheckMode
-import net.exoad.kira.compiler.analysis.types.KiraUnparser
+import net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser
 import net.exoad.kira.compiler.backend.codegen.cpp.CppLayout
 import net.exoad.kira.compiler.backend.codegen.cpp.CppOptions
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.ClassDecl

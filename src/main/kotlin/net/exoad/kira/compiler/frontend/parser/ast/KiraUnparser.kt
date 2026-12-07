@@ -1,4 +1,4 @@
-package net.exoad.kira.compiler.analysis.types
+package net.exoad.kira.compiler.frontend.parser.ast
 
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.*

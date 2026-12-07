@@ -1,9 +1,9 @@
 package net.exoad.kira.compiler
 
 import net.exoad.kira.compiler.CompilerOptions
-import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
+import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.analysis.validation.KiraAstValidator
-import net.exoad.kira.compiler.analysis.semantic.SemanticAnalyzerResults
+import net.exoad.kira.compiler.analysis.validation.ValidatorResults
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
 import net.exoad.kira.compiler.frontend.parser.KiraParser
 import net.exoad.kira.compiler.frontend.preprocessor.KiraPreprocessor
@@ -210,7 +210,7 @@ object FrontendService {
             }
         }
 
-        val semantic: SemanticAnalyzerResults? = try {
+        val semantic: ValidatorResults? = try {
             KiraAstValidator(compilationUnit).validateAST()
         } catch (e: DiagnosticsException) {
             diagnostics += fromException(e)

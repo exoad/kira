@@ -27,14 +27,14 @@ class ForRemovedTest {
 
     @Test
     fun aForIsRefusedWhereverItIsWrittenAndTheMessageShowsTheWhileItBecomes() {
-        val e = assertThrows<net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException> {
+        val e = assertThrows<net.exoad.kira.compiler.diagnostics.DiagnosticsException> {
             typed("pub f: () Void {\n    for i: Int32 in 0..3 {\n        trace(i)\n    }\n}")
         }
         assertEquals("parse.for.removed", e.tag, e.message)
         assertTrue(e.message.contains("`for` is removed: for 'i: Int32 in 0..3' write 'while i: Int32 in 0..3 { }'."), e.message)
         assertTrue(e.message.contains("`kira --fix-for FILE...` rewrites a file."), e.message)
         // A head that is not NAME: TYPE in EXPR is told the two forms.
-        val h = assertThrows<net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException> {
+        val h = assertThrows<net.exoad.kira.compiler.diagnostics.DiagnosticsException> {
             typed("pub f: () Void {\n    for x in xs {\n        trace(x)\n    }\n}")
         }
         assertEquals("parse.for.removed", h.tag, h.message)

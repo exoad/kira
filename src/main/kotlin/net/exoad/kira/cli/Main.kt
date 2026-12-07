@@ -7,8 +7,8 @@ import net.exoad.kira.compiler.ModuleNames
 import net.exoad.kira.compiler.Project
 import net.exoad.kira.compiler.ProjectFile
 import net.exoad.kira.compiler.ProjectSources
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
-import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
+import net.exoad.kira.compiler.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.analysis.validation.KiraAstValidator
 import net.exoad.kira.compiler.analysis.semantic.SemanticScope
 import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator

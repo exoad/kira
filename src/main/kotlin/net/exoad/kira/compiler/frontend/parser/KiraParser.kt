@@ -1,7 +1,9 @@
 package net.exoad.kira.compiler.frontend.parser
 
+import net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser
+
 import net.exoad.kira.compiler.analysis.types.Builtins
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.Diagnostics
 import net.exoad.kira.compiler.frontend.lexer.Token
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
@@ -682,7 +684,7 @@ class KiraParser private constructor(
         if (mutableInner(t) == null) return
         Diagnostics.panic(
             "parse.mutable.param",
-            "A parameter is never Mutable: write '${net.exoad.kira.compiler.analysis.types.KiraUnparser.type(t.children[0])}'. " +
+            "A parameter is never Mutable: write '${net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser.type(t.children[0])}'. " +
                 "A value of a Mutable type is shared, so the function's changes reach its caller.",
             location = context.astOrigins[t] ?: at,
             selectorLength = MUTABLE_AXIOM.length,
@@ -750,7 +752,7 @@ class KiraParser private constructor(
 
     /** `c: Cfg { }` or `URL: Any { }`: a body or a parent list after a name no type has. */
     internal fun refuseValueShapedType(name: Identifier, first: Type, origin: SourcePosition): Nothing {
-        val identity = net.exoad.kira.compiler.analysis.types.KiraUnparser.type(first)
+        val identity = net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser.type(first)
         val message = if (name.value.first().isUpperCase()) {
             val pascal = name.value.split(Symbols.UNDERSCORE.rep).joinToString("") { it.lowercase().replaceFirstChar { c -> c.uppercase() } }
             "'${name.value}' is a constant's name (capitals), so it declares no type: a type's name is PascalCase, " +
@@ -1515,7 +1517,7 @@ class KiraParser private constructor(
         } else {
             if (signatureAt != null && typeLast != null && typeLast.canonicalLocation.lineNumber == signatureAt.lineNumber) {
                 // After a signature a `{` is a body, so the variable's function type is spelled `Fx<..>`.
-                edits.add(net.exoad.kira.source.DeclEdit(signatureAt.lineNumber, signatureAt.column, typeLast.canonicalLocation.column + typeLast.content.length, net.exoad.kira.compiler.analysis.types.KiraUnparser.type(declared)))
+                edits.add(net.exoad.kira.source.DeclEdit(signatureAt.lineNumber, signatureAt.column, typeLast.canonicalLocation.column + typeLast.content.length, net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser.type(declared)))
             }
             edits.add(net.exoad.kira.source.DeclEdit(eqLine, eqCol, eqCol + 1, "{"))
             edits.add(net.exoad.kira.source.DeclEdit(endLine, endCol, endCol, " }"))
@@ -1542,8 +1544,8 @@ class KiraParser private constructor(
 
     /** Whether `x: T = T { .. }` can drop its `= T`: the same type text, only ` = T ` between type and `{` on one line, not a lone value of a type that is no primitive. */
     internal fun repeatedType(built: ObjectInitExpr, declared: Type, typeLast: Token, equal: Token, lines: List<String>): Boolean {
-        val declaredText = net.exoad.kira.compiler.analysis.types.KiraUnparser.type(declared)
-        if (declaredText != net.exoad.kira.compiler.analysis.types.KiraUnparser.type(built.typeName)) return false
+        val declaredText = net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser.type(declared)
+        if (declaredText != net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser.type(built.typeName)) return false
         // Inside the braces a lone value is the value (`x: T { v }`): a construction from one value keeps its own braces.
         if (built.positionalArgs.size == 1 && built.namedArgs.isEmpty() && built !is PrimInitExpr) return false
         val brace = braceOf[built] ?: return false

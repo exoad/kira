@@ -1,5 +1,7 @@
 package net.exoad.kira.types.body
 
+import net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser
+
 import net.exoad.kira.compiler.analysis.types.ArgBinding
 import net.exoad.kira.compiler.analysis.types.CallKind
 import net.exoad.kira.compiler.analysis.types.Capture
@@ -212,7 +214,7 @@ class TyperBodyModelTest {
     """
 
     private fun binding(a: ArgBinding): String = when (a) {
-        is ArgBinding.Given -> "given ${net.exoad.kira.compiler.analysis.types.KiraUnparser.text(a.expr)}${if (a.byRef) " byRef" else ""}"
+        is ArgBinding.Given -> "given ${net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser.text(a.expr)}${if (a.byRef) " byRef" else ""}"
         is ArgBinding.Default -> "default ${a.param.name}${if (a.trailing) " trailing" else " filled"}"
     }
 

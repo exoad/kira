@@ -4,7 +4,7 @@ import net.exoad.kira.compiler.frontend.parser.ast.AstTree
 
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.ProjectFile
-import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
+import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.TypeDiagnostic
 import net.exoad.kira.compiler.analysis.types.TypedProgram

@@ -1,7 +1,7 @@
 package net.exoad.kira.compiler.backend.codegen.cpp
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.Diagnostics
 import net.exoad.kira.compiler.backend.codegen.StdlibLayout
 import net.exoad.kira.compiler.Project
 import net.exoad.kira.compiler.ProjectSources

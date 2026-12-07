@@ -1,7 +1,7 @@
 package net.exoad.kira.cli
 
 import net.exoad.kira.compiler.CompilerTarget
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.Diagnostics
 
 internal const val TARGET_CHOICES = "c, cpp, js, py, none"
 

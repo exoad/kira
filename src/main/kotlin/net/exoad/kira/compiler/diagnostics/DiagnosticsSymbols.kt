@@ -1,4 +1,4 @@
-package net.exoad.kira.compiler.analysis.diagnostics
+package net.exoad.kira.compiler.diagnostics
 
 /**
  * These symbols are always present.

@@ -1,6 +1,6 @@
 package net.exoad.kira.compiler.frontend.parser.ast.elements
 
-import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsSymbols
+import net.exoad.kira.compiler.diagnostics.DiagnosticsSymbols
 
 object AnonymousIdentifier : Identifier(DiagnosticsSymbols.NOT_REPRESENTABLE) {
     override fun toString(): String {

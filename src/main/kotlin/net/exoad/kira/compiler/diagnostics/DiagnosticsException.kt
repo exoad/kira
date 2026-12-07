@@ -1,4 +1,4 @@
-package net.exoad.kira.compiler.analysis.diagnostics
+package net.exoad.kira.compiler.diagnostics
 
 import net.exoad.kira.source.SourceContext
 import net.exoad.kira.source.SourcePosition

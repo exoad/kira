@@ -3,7 +3,7 @@ package net.exoad.kira
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.CompilerOptions
 import net.exoad.kira.compiler.analysis.validation.KiraAstValidator
-import net.exoad.kira.compiler.analysis.semantic.SemanticAnalyzerResults
+import net.exoad.kira.compiler.analysis.validation.ValidatorResults
 import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.js.KiraJSCodeGenerator
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
@@ -16,7 +16,7 @@ object TestCompileSupport {
     data class FrontendCompilationResult(
         val compilationUnit: CompilationUnit,
         val sourceContext: SourceContext,
-        val semanticResults: SemanticAnalyzerResults?
+        val semanticResults: ValidatorResults?
     )
 
     data class ProcessResult(

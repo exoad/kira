@@ -1,6 +1,6 @@
 package net.exoad.kira.compiler.frontend.lexer
 
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
+import net.exoad.kira.compiler.diagnostics.Diagnostics
 import net.exoad.kira.core.Keywords
 import net.exoad.kira.core.Symbols
 import net.exoad.kira.core.isHexChar

@@ -1,7 +1,7 @@
 package net.exoad.kira.suite.semantic
 
 import net.exoad.kira.TestCompileSupport
-import net.exoad.kira.compiler.analysis.semantic.SemanticAnalyzerResults
+import net.exoad.kira.compiler.analysis.validation.ValidatorResults
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -12,7 +12,7 @@ object SemanticTestSupport {
         body: String,
         uri: String = "test:semantic.basic",
         runSemantic: Boolean = true,
-    ): SemanticAnalyzerResults {
+    ): ValidatorResults {
         val result = TestCompileSupport.compileSnippet(
             source = TestCompileSupport.wrapModule(uri, body),
             logicalPath = TestCompileSupport.logicalPathForModule(uri),
@@ -25,7 +25,7 @@ object SemanticTestSupport {
     fun analyzeMultiSource(
         sources: List<Pair<String, String>>,
         uri: String = "test:semantic.basic",
-    ): SemanticAnalyzerResults {
+    ): ValidatorResults {
         val cu = net.exoad.kira.compiler.CompilationUnit()
         for ((filePath, body) in sources) {
             val pre = net.exoad.kira.compiler.frontend.preprocessor.KiraPreprocessor(body)
@@ -38,7 +38,7 @@ object SemanticTestSupport {
         return net.exoad.kira.compiler.analysis.validation.KiraAstValidator(cu).validateAST()
     }
 
-    fun messages(results: SemanticAnalyzerResults): List<String> =
+    fun messages(results: ValidatorResults): List<String> =
         results.diagnostics.map { it.message }
 
     fun assertHealthy(body: String, uri: String = "test:semantic.basic") {

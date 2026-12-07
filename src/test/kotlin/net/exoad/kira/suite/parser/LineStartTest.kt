@@ -1,6 +1,6 @@
 package net.exoad.kira.suite.parser
 
-import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
+import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.py.PyTestSupport
 import net.exoad.kira.types.TyperTestSupport

@@ -1,4 +1,4 @@
-package net.exoad.kira.compiler.frontend
+package net.exoad.kira.compiler.analysis.validation
 
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 

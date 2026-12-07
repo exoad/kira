@@ -2,7 +2,7 @@ package net.exoad.kira.types
 
 import net.exoad.kira.TestCompileSupport
 import net.exoad.kira.compiler.analysis.types.CallKind
-import net.exoad.kira.compiler.analysis.types.KiraUnparser
+import net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser
 import net.exoad.kira.compiler.analysis.types.LoopKind
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.analysis.types.display
