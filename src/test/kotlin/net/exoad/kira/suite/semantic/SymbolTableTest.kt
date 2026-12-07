@@ -1,7 +1,7 @@
 package net.exoad.kira.suite.semantic
 
-import net.exoad.kira.compiler.analysis.semantic.SemanticScope
-import net.exoad.kira.compiler.analysis.semantic.SemanticSymbolKind
+import net.exoad.kira.compiler.analysis.symbols.SymbolScope
+import net.exoad.kira.compiler.analysis.symbols.SymbolKind
 import net.exoad.kira.suite.semantic.SemanticTestSupport.analyze
 import net.exoad.kira.suite.semantic.SemanticTestSupport.analyzeMultiSource
 import org.junit.jupiter.api.Test
@@ -11,7 +11,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** Semantic analysis: symbol resolution, scope stacks and robustness on control flow. */
-class SemanticSymbolTableTest {
+class SymbolTableTest {
     @Test
     fun resolvesDeclaredTypesAndVariables() {
         val results = analyze(
@@ -35,12 +35,12 @@ class SemanticSymbolTableTest {
         val table = results.kiraSymbolTable
         val pet = table.resolve("Pet")
         assertNotNull(pet)
-        assertEquals(SemanticSymbolKind.TYPE_SPECIFIER, pet.kind)
+        assertEquals(SymbolKind.TYPE_SPECIFIER, pet.kind)
         assertTrue(pet.relativelyVisible, "public class should be relatively visible")
 
         val speaker = table.resolve("Speaker")
         assertNotNull(speaker)
-        assertEquals(SemanticSymbolKind.TYPE_SPECIFIER, speaker.kind)
+        assertEquals(SymbolKind.TYPE_SPECIFIER, speaker.kind)
     }
 
     @Test
@@ -71,7 +71,7 @@ class SemanticSymbolTableTest {
         assertTrue(results.isHealthy)
         val alias = results.kiraSymbolTable.resolve("Age")
         assertNotNull(alias)
-        assertEquals(SemanticSymbolKind.TYPE_ALIAS, alias.kind)
+        assertEquals(SymbolKind.TYPE_ALIAS, alias.kind)
         assertNotNull(alias.aliasedType, "alias should store its target type")
     }
 
@@ -85,7 +85,7 @@ class SemanticSymbolTableTest {
         assertTrue(results.isHealthy)
         val x = results.kiraSymbolTable.resolve("x")
         assertNotNull(x)
-        assertEquals(SemanticSymbolKind.VARIABLE, x.kind)
+        assertEquals(SymbolKind.VARIABLE, x.kind)
         assertFalse(x.relativelyVisible)
     }
 
@@ -103,11 +103,11 @@ class SemanticSymbolTableTest {
         // validateAST exits every entered scope, leaving the global + module
         // scopes on the stack. The module frame must still be present.
         assertTrue(
-            results.kiraSymbolTable.any { it.kind is SemanticScope.Module },
+            results.kiraSymbolTable.any { it.kind is SymbolScope.Module },
             "module scope should remain on the stack after analysis"
         )
         assertTrue(
-            results.kiraSymbolTable.any { it.kind is SemanticScope.Global },
+            results.kiraSymbolTable.any { it.kind is SymbolScope.Global },
             "global scope should remain on the stack after analysis"
         )
     }

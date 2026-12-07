@@ -10,7 +10,7 @@ import net.exoad.kira.compiler.ProjectSources
 import net.exoad.kira.compiler.diagnostics.Diagnostics
 import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.analysis.validation.KiraAstValidator
-import net.exoad.kira.compiler.analysis.semantic.SemanticScope
+import net.exoad.kira.compiler.analysis.symbols.SymbolScope
 import net.exoad.kira.compiler.backend.codegen.c.KiraCCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.cpp.KiraCppBackend
 import net.exoad.kira.compiler.backend.codegen.js.KiraJSCodeGenerator
@@ -232,20 +232,20 @@ fun main(args: Array<String>) {
                 dumpSB.appendLine(
                     "\nScope #$scopeIdx: Kind=${
                         when (frame.kind) {
-                            is SemanticScope.Global -> "Global"
-                            is SemanticScope.Module -> "Module"
-                            is SemanticScope.Class -> "Class"
-                            is SemanticScope.Function -> "Function"
-                            is SemanticScope.Trait -> "Trait"
+                            is SymbolScope.Global -> "Global"
+                            is SymbolScope.Module -> "Module"
+                            is SymbolScope.Class -> "Class"
+                            is SymbolScope.Function -> "Function"
+                            is SymbolScope.Trait -> "Trait"
                             else -> frame.kind.toString()
                         }
                     }, Name=${
                         when (frame.kind) {
-                            is SemanticScope.Module -> frame.kind.name
-                            is SemanticScope.Class -> frame.kind.name
-                            is SemanticScope.Function -> frame.kind.name
-                            is SemanticScope.Trait -> frame.kind.name
-                            is SemanticScope.Global -> "(global)"
+                            is SymbolScope.Module -> frame.kind.name
+                            is SymbolScope.Class -> frame.kind.name
+                            is SymbolScope.Function -> frame.kind.name
+                            is SymbolScope.Trait -> frame.kind.name
+                            is SymbolScope.Global -> "(global)"
                             else -> "(unknown)"
                         }
                     }, Symbols=${frame.symbols.size}"

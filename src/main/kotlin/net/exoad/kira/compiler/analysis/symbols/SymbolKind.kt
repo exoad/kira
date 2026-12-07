@@ -1,7 +1,7 @@
-package net.exoad.kira.compiler.analysis.semantic
+package net.exoad.kira.compiler.analysis.symbols
 
 
-enum class SemanticSymbolKind {
+enum class SymbolKind {
     VARIABLE,
     FUNCTION,
     CLASS,

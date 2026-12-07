@@ -1,6 +1,6 @@
 package net.exoad.kira.compiler
 
-import net.exoad.kira.compiler.analysis.semantic.KiraSymbolTable
+import net.exoad.kira.compiler.analysis.symbols.KiraSymbolTable
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.ClassDecl
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.FunctionDecl

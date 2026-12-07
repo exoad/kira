@@ -1,8 +1,8 @@
 package net.exoad.kira.core.intrinsics
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.semantic.KiraRuntimeException
-import net.exoad.kira.compiler.analysis.semantic.SemanticScope
+import net.exoad.kira.compiler.analysis.symbols.KiraRuntimeException
+import net.exoad.kira.compiler.analysis.symbols.SymbolScope
 import net.exoad.kira.compiler.CompilerTarget
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.ClassDecl
@@ -113,18 +113,18 @@ object ExternIntrinsic : CompilerIntrinsic(
                 else -> null
             } ?: "?"
         }
-        if (target is VariableDecl && scope !is SemanticScope.Module && scope != SemanticScope.Global) {
+        if (target is VariableDecl && scope !is SymbolScope.Module && scope != SymbolScope.Global) {
             throw KiraRuntimeException(
                 "@_extern names a module-level constant; '${nameOf(target)}' is declared inside a ${
-                    if (scope is SemanticScope.Class) "class or struct (a field is checked by its Kira name)" else "body (a local takes no marker)"
+                    if (scope is SymbolScope.Class) "class or struct (a field is checked by its Kira name)" else "body (a local takes no marker)"
                 }"
             )
         }
         val mode = compilationUnit.options.target
         // A method of an @_opaque class takes the marker for py (D70), so under none too, as the language server runs.
         val opaqueMethod = (mode == CompilerTarget.PY || mode == CompilerTarget.NONE) &&
-            scope is SemanticScope.Class && isMarked(context, scope.name, OpaqueIntrinsic.name)
-        if (target is FunctionDecl && scope is SemanticScope.Class && !isMarked(context, scope.name, this.name) && !opaqueMethod) {
+            scope is SymbolScope.Class && isMarked(context, scope.name, OpaqueIntrinsic.name)
+        if (target is FunctionDecl && scope is SymbolScope.Class && !isMarked(context, scope.name, this.name) && !opaqueMethod) {
             throw KiraRuntimeException(
                 "@_extern on the method '${nameOf(target)}': its class or struct '${scope.name}' must be extern itself " +
                     "(@_extern(cpp = \"ns::Name\", header = \"name.hxx\") on the declaration)"
@@ -147,7 +147,7 @@ object ExternIntrinsic : CompilerIntrinsic(
         }
         if (mode == CompilerTarget.C || mode == CompilerTarget.JS) {
             val what = when {
-                target is FunctionDecl && scope is SemanticScope.Class -> "the method '${nameOf(target)}'"
+                target is FunctionDecl && scope is SymbolScope.Class -> "the method '${nameOf(target)}'"
                 target is FunctionDecl -> null
                 target is ClassDecl -> "the class '${nameOf(target)}'"
                 target is StructDecl -> "the struct '${nameOf(target)}'"

@@ -1,6 +1,6 @@
 package net.exoad.kira.compiler.analysis.validation
 
-import net.exoad.kira.compiler.analysis.semantic.*
+import net.exoad.kira.compiler.analysis.symbols.*
 
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.diagnostics.Diagnostics
@@ -39,9 +39,9 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
             val typeParamName = (typeParam.identifier as Identifier).value
             compilationUnit.symbolTable.declare(
                 typeParamName,
-                SemanticSymbol(
+                SymbolEntry(
                     typeParamName,
-                    SemanticSymbolKind.TYPE_SPECIFIER,
+                    SymbolKind.TYPE_SPECIFIER,
                     Token.Type.IDENTIFIER,
                     SourceLocation.fromPosition(
                         context.astOrigins[typeParam.identifier] ?: SourcePosition.UNKNOWN,
@@ -59,9 +59,9 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
                 val typeParamName = (child.identifier as Identifier).value
                 compilationUnit.symbolTable.declare(
                     typeParamName,
-                    SemanticSymbol(
+                    SymbolEntry(
                         typeParamName,
-                        SemanticSymbolKind.TYPE_SPECIFIER,
+                        SymbolKind.TYPE_SPECIFIER,
                         Token.Type.IDENTIFIER,
                         SourceLocation.fromPosition(
                             context.astOrigins[child.identifier] ?: SourcePosition.UNKNOWN,
@@ -92,7 +92,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
                 } catch (_: Exception) {
                     "(unknown):(unknown)"
                 }
-                compilationUnit.symbolTable.enter(SemanticScope.Module(moduleName))
+                compilationUnit.symbolTable.enter(SymbolScope.Module(moduleName))
                 source.ast.accept(this)
             }
 
@@ -106,19 +106,19 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
                 } catch (_: Exception) {
                     continue
                 }
-                val moduleFrame = compilationUnit.symbolTable.findScope(SemanticScope.Module(moduleName))
+                val moduleFrame = compilationUnit.symbolTable.findScope(SymbolScope.Module(moduleName))
                     ?: continue
                 source.ast.statements.forEach { node ->
                     // UseStatement is itself a Statement; root lists hold them directly.
                     val use = node as? UseStatement ?: return@forEach
                     val foreign = compilationUnit.symbolTable.findScope(
-                        SemanticScope.Module(use.moduleUri)
+                        SymbolScope.Module(use.moduleUri)
                     ) ?: return@forEach
                     foreign.symbols.values
                         .filter {
                             it.relativelyVisible && (
-                                it.kind == SemanticSymbolKind.TYPE_SPECIFIER ||
-                                    it.kind == SemanticSymbolKind.TYPE_ALIAS
+                                it.kind == SymbolKind.TYPE_SPECIFIER ||
+                                    it.kind == SymbolKind.TYPE_ALIAS
                                 )
                         }
                         .forEach { symbol ->
@@ -179,7 +179,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
 
     fun expectTypeNotDeclaredInModule(symbolName: String, location: SourcePosition?) {
         val moduleScope = try {
-            compilationUnit.symbolTable.findScope(SemanticScope.Module(context.getModuleUri()))
+            compilationUnit.symbolTable.findScope(SymbolScope.Module(context.getModuleUri()))
         } catch (e: Exception) {
             null
         }
@@ -202,7 +202,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         // Import public type symbols from the named module into the current module scope.
         // Baseline: only TYPE_SPECIFIER / TYPE_ALIAS that were marked relativelyVisible.
         val uri = useStatement.moduleUri
-        val foreignModule = compilationUnit.symbolTable.findScope(SemanticScope.Module(uri))
+        val foreignModule = compilationUnit.symbolTable.findScope(SymbolScope.Module(uri))
         if (foreignModule == null) {
             // Module may not have been analyzed yet (source order). Soft-skip:
             // a later multipass would fix this; for now record nothing so we do
@@ -211,8 +211,8 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         }
         foreignModule.symbols.values
             .filter { it.relativelyVisible && (
-                it.kind == SemanticSymbolKind.TYPE_SPECIFIER ||
-                    it.kind == SemanticSymbolKind.TYPE_ALIAS
+                it.kind == SymbolKind.TYPE_SPECIFIER ||
+                    it.kind == SymbolKind.TYPE_ALIAS
                 ) }
             .forEach { symbol ->
                 // Re-declare into the current module scope (top of stack under any function).
@@ -508,7 +508,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
     private fun declaredValueType(name: String): Declared? {
         for (frame in compilationUnit.symbolTable) {
             declaredValueTypes[frame]?.get(name)?.let { return it }
-            if (frame.kind is SemanticScope.Module) {
+            if (frame.kind is SymbolScope.Module) {
                 return null
             }
         }
@@ -549,9 +549,9 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         } else {
             compilationUnit.symbolTable.declare(
                 varName,
-                SemanticSymbol(
+                SymbolEntry(
                     varName,
-                    SemanticSymbolKind.VARIABLE,
+                    SymbolKind.VARIABLE,
                     Token.Type.IDENTIFIER,
                     SourceLocation.fromPosition(
                         context.astOrigins[variableDecl.name] ?: SourcePosition.UNKNOWN,
@@ -624,7 +624,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         // name (a C link error or a JS ReferenceError). So the stub return below must come
         // after this check, not before it.
         val declName = functionDecl.name
-        if (declName is IntrinsicExpr && compilationUnit.symbolTable.where() is SemanticScope.Module) {
+        if (declName is IntrinsicExpr && compilationUnit.symbolTable.where() is SymbolScope.Module) {
             val opName = declName.intrinsicKey.name
             if (OperatorIntrinsics.isFreeOperatorName(opName)) {
                 val (memberName, arity) = OperatorIntrinsics.freeToMember(opName) ?: ("_op_..._" to 1)
@@ -659,7 +659,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
             is Identifier -> (functionDecl.name as Identifier).value
             else -> "(anonymous)"
         }
-        compilationUnit.symbolTable.enter(SemanticScope.Function(funcName))
+        compilationUnit.symbolTable.enter(SymbolScope.Function(funcName))
         if (functionDecl.generics.isNotEmpty()) {
             functionDecl.generics.forEach { typeParam ->
                 registerSingleTypeParameter(typeParam)
@@ -683,9 +683,9 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         if (classDecl.name.identifier is Identifier) {
             val typeName = (classDecl.name.identifier as Identifier).value
             val existingSymbol = compilationUnit.symbolTable.resolve(typeName)
-            if (existingSymbol != null && existingSymbol.kind == SemanticSymbolKind.TYPE_SPECIFIER) {
+            if (existingSymbol != null && existingSymbol.kind == SymbolKind.TYPE_SPECIFIER) {
                 if (classDecl.members.isNotEmpty()) {
-                    compilationUnit.symbolTable.enter(SemanticScope.Class(typeName))
+                    compilationUnit.symbolTable.enter(SymbolScope.Class(typeName))
                     // Register generic type parameters in the class scope
                     registerGenericTypeParameters(classDecl.name)
                     classDecl.members.forEach { it.accept(this) }
@@ -701,9 +701,9 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
 //            } catch (_: UninitializedPropertyAccessException) {
 //                false
 //            }
-            val symbol = SemanticSymbol(
+            val symbol = SymbolEntry(
                 typeName,
-                SemanticSymbolKind.TYPE_SPECIFIER,
+                SymbolKind.TYPE_SPECIFIER,
                 Token.Type.K_CLASS,
                 SourceLocation.fromPosition(
                     context.astOrigins[classDecl] ?: SourcePosition.UNKNOWN,
@@ -719,7 +719,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
                 compilationUnit.symbolTable.declare(typeName, symbol)
             }
             if (classDecl.members.isNotEmpty()) {
-                compilationUnit.symbolTable.enter(SemanticScope.Class(typeName))
+                compilationUnit.symbolTable.enter(SymbolScope.Class(typeName))
                 registerGenericTypeParameters(classDecl.name)
                 classDecl.members.forEach { it.accept(this) }
                 compilationUnit.symbolTable.exit()
@@ -737,9 +737,9 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         runIntrinsicsIfPresent(traitDecl)
         if (traitDecl.name.identifier is Identifier) {
             val typeName = (traitDecl.name.identifier as Identifier).value
-            val symbol = SemanticSymbol(
+            val symbol = SymbolEntry(
                 typeName,
-                SemanticSymbolKind.TYPE_SPECIFIER,
+                SymbolKind.TYPE_SPECIFIER,
                 Token.Type.K_TRAIT,
                 SourceLocation.fromPosition(
                     context.astOrigins[traitDecl] ?: SourcePosition.UNKNOWN,
@@ -750,7 +750,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
             expectTypeNotDeclaredInModule(typeName, context.astOrigins[traitDecl])
             compilationUnit.symbolTable.declare(typeName, symbol)
             if (traitDecl.members.isNotEmpty()) {
-                compilationUnit.symbolTable.enter(SemanticScope.Class(typeName))
+                compilationUnit.symbolTable.enter(SymbolScope.Class(typeName))
                 registerGenericTypeParameters(traitDecl.name)
                 traitDecl.members.forEach { it.accept(this) }
                 compilationUnit.symbolTable.exit()
@@ -783,9 +783,9 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
                 )
             }
         }
-        val symbol = SemanticSymbol(
+        val symbol = SymbolEntry(
             aliasName,
-            SemanticSymbolKind.TYPE_ALIAS,
+            SymbolKind.TYPE_ALIAS,
             Token.Type.K_ALIAS,
             SourceLocation.fromPosition(
                 context.astOrigins[typeAliasDecl.alias] ?: SourcePosition.UNKNOWN,
@@ -796,7 +796,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         )
         compilationUnit.symbolTable.declare(aliasName, symbol)
         if (typeAliasDecl.alias.children.isNotEmpty()) {
-            compilationUnit.symbolTable.enter(SemanticScope.Class(aliasName))
+            compilationUnit.symbolTable.enter(SymbolScope.Class(aliasName))
             typeAliasDecl.alias.children.forEach { typeParam ->
                 registerSingleTypeParameter(typeParam)
             }
@@ -814,9 +814,9 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         // members and its initially block are walked in the struct's scope.
         runIntrinsicsIfPresent(structDecl)
         val typeName = (structDecl.name.identifier as? Identifier)?.value ?: return
-        val symbol = SemanticSymbol(
+        val symbol = SymbolEntry(
             typeName,
-            SemanticSymbolKind.TYPE_SPECIFIER,
+            SymbolKind.TYPE_SPECIFIER,
             Token.Type.K_STRUCT,
             SourceLocation.fromPosition(
                 context.astOrigins[structDecl] ?: SourcePosition.UNKNOWN,
@@ -827,7 +827,7 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
         expectTypeNotDeclaredInModule(typeName, context.astOrigins[structDecl])
         compilationUnit.symbolTable.declare(typeName, symbol)
         if (structDecl.members.isNotEmpty() || structDecl.initially != null) {
-            compilationUnit.symbolTable.enter(SemanticScope.Class(typeName))
+            compilationUnit.symbolTable.enter(SymbolScope.Class(typeName))
             registerGenericTypeParameters(structDecl.name)
             structDecl.members.forEach { it.accept(this) }
             structDecl.initially?.forEach { it.accept(this) }
@@ -838,14 +838,14 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
     override fun visitIfExpr(ifExpr: IfExpr) {
         ifExpr.condition.accept(this)
         for (branch in listOf(ifExpr.thenBranch, ifExpr.elseBranch)) {
-            compilationUnit.symbolTable.enter(SemanticScope.Block("(if)"))
+            compilationUnit.symbolTable.enter(SymbolScope.Block("(if)"))
             branch.forEach { it.accept(this) }
             compilationUnit.symbolTable.exit()
         }
     }
 
     override fun visitLambdaExpr(lambdaExpr: LambdaExpr) {
-        compilationUnit.symbolTable.enter(SemanticScope.Function("(lambda)"))
+        compilationUnit.symbolTable.enter(SymbolScope.Function("(lambda)"))
         lambdaExpr.def.parameters.forEach { it.accept(this) }
         lambdaExpr.def.returnTypeSpecifier.accept(this)
         lambdaExpr.def.body?.forEach { it.accept(this) }

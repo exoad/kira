@@ -1,7 +1,7 @@
 package net.exoad.kira.core
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.semantic.KiraRuntimeException
+import net.exoad.kira.compiler.analysis.symbols.KiraRuntimeException
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.FunctionDecl
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.IntrinsicExpr

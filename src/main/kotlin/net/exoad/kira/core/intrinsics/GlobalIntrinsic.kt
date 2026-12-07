@@ -1,9 +1,9 @@
 package net.exoad.kira.core.intrinsics
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.semantic.KiraRuntimeException
-import net.exoad.kira.compiler.analysis.semantic.SemanticSymbol
-import net.exoad.kira.compiler.analysis.semantic.SemanticSymbolKind
+import net.exoad.kira.compiler.analysis.symbols.KiraRuntimeException
+import net.exoad.kira.compiler.analysis.symbols.SymbolEntry
+import net.exoad.kira.compiler.analysis.symbols.SymbolKind
 import net.exoad.kira.compiler.frontend.lexer.Token
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.ClassDecl
@@ -46,8 +46,8 @@ object GlobalIntrinsic : CompilerIntrinsic(
         if (target is VariableDecl) {
             compilationUnit.symbolTable.declareGlobal(
                 target.name.value,
-                SemanticSymbol(
-                    target.name.value, SemanticSymbolKind.VARIABLE,
+                SymbolEntry(
+                    target.name.value, SymbolKind.VARIABLE,
                     Token.Type.IDENTIFIER,
                     declaredAt = context.relativeOriginOf(target).toLocationFromContext(context)
                 )

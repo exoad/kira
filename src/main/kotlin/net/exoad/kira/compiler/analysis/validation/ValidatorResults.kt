@@ -1,6 +1,6 @@
 package net.exoad.kira.compiler.analysis.validation
 
-import net.exoad.kira.compiler.analysis.semantic.KiraSymbolTable
+import net.exoad.kira.compiler.analysis.symbols.KiraSymbolTable
 import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 
 data class ValidatorResults(
