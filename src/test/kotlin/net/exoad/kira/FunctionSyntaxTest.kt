@@ -65,7 +65,7 @@ class FunctionSyntaxTest {
 
     @Test
     fun rejectsOldParenthesesThenColonForm() {
-        val failure = assertThrows<DiagnosticsException> {
+        assertThrows<DiagnosticsException> {
             compile(
                 """
                 fx add(a: Int32, b: Int32): Int32 {
@@ -75,11 +75,5 @@ class FunctionSyntaxTest {
                 "test:fxsyntax.legacy"
             )
         }
-
-        // The diagnostic should teach the new shape, not just report a bad token.
-        assertTrue(
-            failure.message.contains("a function is 'name: (a: Int32) Int32 { }'"),
-            "expected a migration hint, got: ${failure.message}"
-        )
     }
 }

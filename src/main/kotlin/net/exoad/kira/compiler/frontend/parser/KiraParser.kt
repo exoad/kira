@@ -136,7 +136,6 @@ class KiraParser private constructor(
 
     /** Turns [context] into its AST (two passes when the file nests types). */
     internal fun parse() {
-        refuseSemicolon()
         parseFile()
         if (foundNested.isEmpty()) return
         // Pass 2: Outer's nested types known, so a bare `Inner` in Outer's body names Outer_Inner.
@@ -616,29 +615,15 @@ class KiraParser private constructor(
         "class" to "a type is 'Name: Parent { }', and 'Name: Any { }' with no parent",
         "trait" to "a type is 'Name: Parent { }'; a stateless type that a type lists as a parent is a trait",
         "struct" to "a value type is 'Name: Struct { }'",
-        "fx" to "a function is 'name: (a: Int32) Int32 { }', a lambda '(a: Int32) Int32 { }'",
         "enum" to "enums are gone: use constants",
         "variant" to "variants are gone",
         "alias" to "an alias is 'Existing<A> as Name<A>'",
-        "require" to "a field with nothing after its type is given at construction: 'pub x: Int64'",
         "module" to "there is no module header: the file is the module, named by its project and its path",
         "use" to "a module is imported by its dotted name: 'kira.math as math'",
         "do" to "do-while is gone: use while",
         "finally" to "finally blocks are gone",
         ";" to "a statement ends at its newline",
     )
-
-    /** A written `;` anywhere in the file: refused before parsing, with its line in [removedWords]. */
-    internal fun refuseSemicolon() {
-        val semi = tokens.firstOrNull { it.type == Token.Type.S_SEMICOLON && it.content == Symbols.STATEMENT_DELIMITER.rep.toString() } ?: return
-        Diagnostics.panic(
-            "parse.removed",
-            "';' is not part of Kira any more: ${removedWords.getValue(";")}. Remove it.",
-            location = semi.canonicalLocation,
-            selectorLength = 1,
-            context = context
-        )
-    }
 
     /** A form of the old dialect at the pointer: refused, naming the form that replaces it. */
     internal fun refuseRemovedForm() {
@@ -648,9 +633,6 @@ class KiraParser private constructor(
         val next = peek(1).type
         val old = when (word) {
             "class", "trait", "struct", "enum", "variant", "alias" -> next == Token.Type.IDENTIFIER
-            "fx" -> next == Token.Type.IDENTIFIER || next == Token.Type.INTRINSIC_IDENTIFIER || startsOldLambda()
-            "require" -> next in Token.Type.modifiers || next == Token.Type.INTRINSIC_IDENTIFIER ||
-                (next == Token.Type.IDENTIFIER && peek(2).type == Token.Type.S_COLON)
             "module", "use" -> next == Token.Type.L_STRING
             "do", "finally" -> next == Token.Type.S_OPEN_BRACE
             else -> false

@@ -16,6 +16,8 @@ import kotlin.properties.Delegates
  */
 class KiraLexer(
     private val context: SourceContext,
+    /** The fixer's scan reads a `;` as a token; a program's own lexing refuses it. */
+    private val allowSemicolons: Boolean = false,
 ) {
     private val buffer = CharacterBuffer(context.content)
 
@@ -473,7 +475,17 @@ class KiraLexer(
             Symbols.CLOSE_PARENTHESIS.rep -> single(Token.Type.S_CLOSE_PARENTHESIS, Symbols.CLOSE_PARENTHESIS)
 
             Symbols.NEWLINE.rep -> single(Token.Type.S_SEMICOLON, Symbols.NEWLINE)
-            Symbols.STATEMENT_DELIMITER.rep -> single(Token.Type.S_SEMICOLON, Symbols.STATEMENT_DELIMITER)
+            Symbols.STATEMENT_DELIMITER.rep -> if (allowSemicolons) {
+                single(Token.Type.S_SEMICOLON, Symbols.STATEMENT_DELIMITER)
+            } else {
+                Diagnostics.panic(
+                    "parse.removed",
+                    "';' is not part of Kira any more: a statement ends at its newline. Remove it.",
+                    location = startLoc,
+                    selectorLength = 1,
+                    context = context
+                )
+            }
 
             Symbols.EQUALS.rep -> when (charAfter(0)) {
                 Symbols.EQUALS.rep -> linked(Token.Type.OP_CMP_EQL, Symbols.EQUALS, Symbols.EQUALS)

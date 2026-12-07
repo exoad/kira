@@ -348,9 +348,8 @@ class LexerSuiteTest {
     // --- separators ------------------------------------------------------
 
     @Test
-    fun semicolonLexesSoTheParserRefusesItWithItsHint() {
-        // The parser refuses it (ParserSuiteTest.aSemicolonIsRefusedWithTheRemovedWordHint).
-        assertLexes("a;", Token.Type.IDENTIFIER to "a", Token.Type.S_SEMICOLON to ";")
+    fun semicolonIsRefusedAsARemovedForm() {
+        assertEquals("parse.removed", assertThrows<DiagnosticsException> { lex("a: Int32 = 1; b: Int32 = 2") }.tag)
     }
 
     @Test

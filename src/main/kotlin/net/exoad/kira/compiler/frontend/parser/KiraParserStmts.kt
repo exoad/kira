@@ -397,16 +397,6 @@ internal fun KiraParser.startsDeclaration() : Boolean {
         }
     }
 
-internal fun KiraParser.startsOldLambda() : Boolean {
-        if (peek(1).type != Token.Type.S_OPEN_PARENTHESIS) return false
-        return when (peek(2).type) {
-            Token.Type.S_CLOSE_PARENTHESIS -> peek(3).type == Token.Type.IDENTIFIER
-            Token.Type.IDENTIFIER -> peek(3).type == Token.Type.S_COLON
-            Token.Type.K_MODIFIER_MUTABLE -> true
-            else -> false
-        }
-    }
-
 internal fun KiraParser.parseStatementBlock() : List<Statement> {
         expectThenAdvance(Token.Type.S_OPEN_BRACE)
         val statements = mutableListOf<Statement>()

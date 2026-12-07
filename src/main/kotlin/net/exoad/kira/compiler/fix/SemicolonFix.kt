@@ -19,7 +19,7 @@ object SemicolonFix {
     /** [source] with each statement-ending `;` dropped. */
     fun rewrite(source: String, file: String = "fix.kira"): Result {
         val processed = KiraPreprocessor(source).process().processedContent
-        val tokens = KiraLexer(SourceContext(processed, file, emptyList())).tokenize()
+        val tokens = KiraLexer(SourceContext(processed, file, emptyList()), allowSemicolons = true).tokenize()
         val semis = ArrayList<Token>()
         val left = ArrayList<String>()
         var depth = 0
