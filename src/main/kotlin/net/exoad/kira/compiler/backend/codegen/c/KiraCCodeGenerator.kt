@@ -79,7 +79,6 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     private val magicBindings by lazy { CMagicBindingTable(compilationUnit.options.stdlibSources) }
 
-    private val buffer = StringBuilder()
     /**
      * User-declared identifiers that the minifier may rename in the emitted
      * user layer. Registered at the exact points where codegen creates names,
@@ -141,7 +140,6 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     private val methodsBySimpleName = mutableMapOf<String, MutableList<Pair<String, String>>>()
     /** Class field name -> field type (best-effort; last writer wins on collisions). */
     private val fieldTypes = mutableMapOf<String, String>()
-    private var indentLevel = 0
     private var currentModuleUri: String? = null
     private var emittingClassMembers = false
     /** When emitting a method body, the receiver type name (for bare field refs). */
@@ -1264,19 +1262,8 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return "$linkage$retC $functionName($params);"
     }
 
-    private fun appendIndented(value: String) {
-        repeat(indentLevel) { buffer.append("    ") }
-        buffer.append(value)
-    }
 
-    private fun appendIndentedLine(value: String = "") {
-        appendIndented(value)
-        buffer.appendLine()
-    }
 
-    private fun binaryOpSymbol(op: BinaryOp): String {
-        return op.symbol.joinToString(separator = "") { it.rep.toString() }
-    }
 
     private fun typeNameOf(type: Type): String {
         // Prefer specialized / substituted names so Box<Int32> and bare T lower correctly.
@@ -1887,7 +1874,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return null
     }
 
-    private fun receiverTypeOf(expr: Expr): String? {
+    protected override fun receiverTypeOf(expr: Expr): String? {
         return when (expr) {
             is Identifier -> {
                 // Check locals first, then fields (for bare field refs inside methods like `cells`)
@@ -1926,23 +1913,13 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * Any/Num roots. Anything else statically known (user classes,
      * opaque handles, containers) is a candidate for an `@op_*` overload.
      */
-    private val primitiveTypeNames = setOf(
-        "Int8", "Int16", "Int32", "Int64",
-        "Float32", "Float64", "Bool", "Char",
-        "Str", "Num", "Any"
-    )
-
-    private fun isKnownNonPrimitive(expr: Expr): Boolean {
-        val t = receiverTypeOf(expr) ?: return false
-        return t !in primitiveTypeNames
-    }
 
     /**
      * Emit a call to an operator intrinsic (`op_add(...)`, ...). User
      * overloads named `@op_add` lower to the same C identifier, so an
      * overloaded expression and a literal `@op_add(a, b)` call agree.
      */
-    private fun emitOperatorCall(opName: String, args: List<Expr>) {
+    protected override fun emitOperatorCall(opName: String, args: List<Expr>) {
         buffer.append(mapIntrinsicName(opName))
         buffer.append("(")
         args.forEachIndexed { index, arg ->
@@ -1975,31 +1952,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return text
     }
 
-    override fun visitRootASTNode(node: RootASTNode) {
-        node.statements.forEach { it.accept(this) }
-    }
 
-    override fun visitStatement(statement: Statement) {
-        // Control-flow subclasses Statement and override accept(); they never
-        // arrive here. Only Expr-shaped statement payloads do.
-        when (val expr = statement.expr) {
-            is NoExpr -> return
-            // Decls and try manage their own terminators / newlines.
-            is ClassDecl, is FunctionDecl, is ModuleDecl,
-            is TraitDecl, is TypeAliasDecl, is VariableDecl,
-            is TryExpr -> {
-                expr.accept(this)
-                if (buffer.isNotEmpty() && buffer.last() != '\n') {
-                    buffer.appendLine()
-                }
-            }
-            else -> {
-                appendIndented("")
-                expr.accept(this)
-                buffer.appendLine(";")
-            }
-        }
-    }
 
     override fun visitIfSelectionStatement(ifSelectionStatement: IfSelectionStatement) {
         appendIndented("if(")
@@ -2182,13 +2135,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         appendIndentedLine("/* use ${useStatement.moduleUri} */")
     }
 
-    override fun visitBreakStatement(breakStatement: BreakStatement) {
-        appendIndentedLine("break;")
-    }
 
-    override fun visitContinueStatement(continueStatement: ContinueStatement) {
-        appendIndentedLine("continue;")
-    }
 
     override fun visitBinaryExpr(binaryExpr: BinaryExpr) {
         // `x in r` and a range as a value need the typed model, which this backend does not read.
@@ -2259,15 +2206,6 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         buffer.append(")))")
     }
 
-    override fun visitUnaryExpr(unaryExpr: UnaryExpr) {
-        val opName = OperatorIntrinsics.unaryName(unaryExpr.operator)
-        if (opName != null && isKnownNonPrimitive(unaryExpr.operand)) {
-            emitOperatorCall(opName, listOf(unaryExpr.operand))
-            return
-        }
-        buffer.append(unaryExpr.operator.symbol.rep)
-        unaryExpr.operand.accept(this)
-    }
 
     override fun visitAssignmentExpr(assignmentExpr: AssignmentExpr) {
         storeInto(assignmentExpr.target, owned = !isBorrowedRef(assignmentExpr.value)) {
@@ -2437,10 +2375,6 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun isPrintLike(rawName: String): Boolean {
-        val canonical = rawName.removePrefix("@").trim('_').lowercase()
-        return canonical in setOf("trace", "print", "println", "_trace_", "eprint")
-    }
 
     private fun emitPrintCall(rawName: String, args: List<Expr>) {
         includeForIntrinsic(rawName)
@@ -2690,13 +2624,6 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         buffer.append(cName(name))
     }
 
-    override fun visitInIterationExpr(inIterationExpr: InIterationExpr) {
-        buffer.append("/* while ")
-        buffer.append(inIterationExpr.initializer.value)
-        buffer.append(" in ")
-        inIterationExpr.target.accept(this)
-        buffer.append(" */")
-    }
 
     override fun visitRangeExpr(rangeExpr: RangeExpr) {
         // A while-in loop's own range never reaches here; any other is a Range value.
@@ -2813,9 +2740,6 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         buffer.append(" }")
     }
 
-    override fun visitTypeCheckExpr(typeCheckExpr: TypeCheckExpr) {
-        throw UnsupportedConstruct(typeCheckExpr, "a conformance test 'x == T'", targetName)
-    }
 
     override fun visitTypeCastExpr(typeCastExpr: TypeCastExpr) {
         buffer.append("((")
@@ -2825,23 +2749,9 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         buffer.append(")")
     }
 
-    override fun visitNoExpr(noExpr: NoExpr) {
-        // no-op
-    }
 
-    override fun visitWithExpr(withExpr: WithExpr) {
-        throw UnsupportedConstruct(withExpr, "a `with` builder", targetName)
-    }
 
-    override fun visitFunctionCallNamedParameterExpr(functionCallNamedParameterExpr: FunctionCallNamedParameterExpr) {
-        functionCallNamedParameterExpr.value.accept(this)
-    }
 
-    override fun visitFunctionCallPositionalParameterExpr(
-        functionCallPositionalParameterExpr: FunctionCallPositionalParameterExpr
-    ) {
-        functionCallPositionalParameterExpr.value.accept(this)
-    }
 
     override fun visitIntegerLiteral(integerLiteral: IntegerLiteral) {
         // C has no literal for the most negative 64-bit value: the digits
@@ -2888,9 +2798,6 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return sb.toString()
     }
 
-    override fun visitFloatLiteral(floatLiteral: FloatLiteral) {
-        buffer.append(floatLiteral.value)
-    }
 
     override fun visitFunctionDefExpr(functionDefExpr: FunctionDefExpr) {
         buffer.append("/* function literal */")
@@ -2920,9 +2827,6 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         buffer.append(")")
     }
 
-    override fun visitNullLiteral(nullLiteral: NullLiteral) {
-        buffer.append("null")
-    }
 
     override fun visitType(type: Type) {
         buffer.append(mapTypeName(typeNameOf(type)))

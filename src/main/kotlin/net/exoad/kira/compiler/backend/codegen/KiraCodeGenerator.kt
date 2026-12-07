@@ -8,24 +8,41 @@ import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.ClassDecl
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.Decl
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.FunctionDecl
+import net.exoad.kira.compiler.frontend.parser.ast.declarations.ModuleDecl
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.StructDecl
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.TraitDecl
+import net.exoad.kira.compiler.frontend.parser.ast.declarations.TypeAliasDecl
+import net.exoad.kira.compiler.frontend.parser.ast.declarations.VariableDecl
+import net.exoad.kira.compiler.frontend.parser.ast.elements.BinaryOp
 import net.exoad.kira.compiler.frontend.parser.ast.elements.ConstTypeArg
 import net.exoad.kira.compiler.frontend.parser.ast.elements.Identifier
 import net.exoad.kira.compiler.frontend.parser.ast.elements.Type
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.Expr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.FunctionCallExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.FunctionCallNamedParameterExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.FunctionCallPositionalParameterExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.FunctionDeclParameterExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.IfExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.InIterationExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.IntrinsicExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.MemberAccessExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.NoExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.TernaryExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.TryExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.UnaryExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.TypeCheckExpr
+import net.exoad.kira.compiler.frontend.parser.ast.expressions.WithExpr
+import net.exoad.kira.compiler.frontend.parser.ast.literals.FloatLiteral
+import net.exoad.kira.compiler.frontend.parser.ast.literals.NullLiteral
+import net.exoad.kira.compiler.frontend.parser.ast.statements.BreakStatement
+import net.exoad.kira.compiler.frontend.parser.ast.statements.ContinueStatement
 import net.exoad.kira.compiler.frontend.parser.ast.statements.ElseBranchStatement
 import net.exoad.kira.compiler.frontend.parser.ast.statements.ElseIfBranchStatement
 import net.exoad.kira.compiler.frontend.parser.ast.statements.IfElseBranchStatementNode
 import net.exoad.kira.compiler.frontend.parser.ast.statements.IfSelectionStatement
 import net.exoad.kira.compiler.frontend.parser.ast.statements.ReturnStatement
 import net.exoad.kira.compiler.frontend.parser.ast.statements.Statement
+import net.exoad.kira.core.OperatorIntrinsics
 import net.exoad.kira.core.intrinsics.MagicIntrinsic
 import net.exoad.kira.source.SourceContext
 import java.io.File
@@ -37,7 +54,12 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
 
     open val compilationUnit: CompilationUnit = compilationUnit
 
-    abstract fun visitRootASTNode(node: RootASTNode)
+    protected val buffer = StringBuilder()
+    protected var indentLevel = 0
+
+    fun visitRootASTNode(node: RootASTNode) {
+        node.statements.forEach { it.accept(this) }
+    }
 
     /**
      * A returned ternary, `c ? a : d ? b : e`, as the if/else-if chain of returns it reads as,
@@ -223,6 +245,118 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
             is IntrinsicExpr -> expr.intrinsicKey.name
             else -> "_anon"
         }
+    }
+
+    protected fun appendIndented(value: String) {
+        repeat(indentLevel) { buffer.append("    ") }
+        buffer.append(value)
+    }
+
+    protected fun appendIndentedLine(value: String = "") {
+        appendIndented(value)
+        buffer.appendLine()
+    }
+
+    protected fun binaryOpSymbol(op: BinaryOp): String {
+        return op.symbol.joinToString(separator = "") { it.rep.toString() }
+    }
+
+    protected fun isPrintLike(rawName: String): Boolean {
+        val canonical = rawName.removePrefix("@").trim('_').lowercase()
+        return canonical in setOf("trace", "print", "println", "_trace_", "eprint")
+    }
+
+    private val primitiveTypeNames = setOf(
+        "Int8", "Int16", "Int32", "Int64",
+        "Float32", "Float64", "Bool", "Char",
+        "Str", "Num", "Any"
+    )
+
+    protected abstract fun receiverTypeOf(expr: Expr): String?
+
+    protected abstract fun emitOperatorCall(opName: String, args: List<Expr>)
+
+    protected fun isKnownNonPrimitive(expr: Expr): Boolean {
+        val t = receiverTypeOf(expr) ?: return false
+        return t !in primitiveTypeNames
+    }
+
+    override fun visitUnaryExpr(unaryExpr: UnaryExpr) {
+        val opName = OperatorIntrinsics.unaryName(unaryExpr.operator)
+        if (opName != null && isKnownNonPrimitive(unaryExpr.operand)) {
+            emitOperatorCall(opName, listOf(unaryExpr.operand))
+            return
+        }
+        buffer.append(unaryExpr.operator.symbol.rep)
+        unaryExpr.operand.accept(this)
+    }
+
+    override fun visitStatement(statement: Statement) {
+        // Control-flow subclasses Statement and override accept(); they never
+        // arrive here. Only Expr-shaped statement payloads do.
+        when (val expr = statement.expr) {
+            is NoExpr -> return
+            // Decls and try manage their own terminators / newlines.
+            is ClassDecl, is FunctionDecl, is ModuleDecl,
+            is TraitDecl, is TypeAliasDecl, is VariableDecl,
+            is TryExpr -> {
+                expr.accept(this)
+                if (buffer.isNotEmpty() && buffer.last() != '\n') {
+                    buffer.appendLine()
+                }
+            }
+            else -> {
+                appendIndented("")
+                expr.accept(this)
+                buffer.appendLine(";")
+            }
+        }
+    }
+
+    override fun visitBreakStatement(breakStatement: BreakStatement) {
+        appendIndentedLine("break;")
+    }
+
+    override fun visitContinueStatement(continueStatement: ContinueStatement) {
+        appendIndentedLine("continue;")
+    }
+
+    override fun visitFloatLiteral(floatLiteral: FloatLiteral) {
+        buffer.append(floatLiteral.value)
+    }
+
+    override fun visitFunctionCallNamedParameterExpr(functionCallNamedParameterExpr: FunctionCallNamedParameterExpr) {
+        functionCallNamedParameterExpr.value.accept(this)
+    }
+
+    override fun visitFunctionCallPositionalParameterExpr(
+        functionCallPositionalParameterExpr: FunctionCallPositionalParameterExpr
+    ) {
+        functionCallPositionalParameterExpr.value.accept(this)
+    }
+
+    override fun visitInIterationExpr(inIterationExpr: InIterationExpr) {
+        buffer.append("/* while ")
+        buffer.append(inIterationExpr.initializer.value)
+        buffer.append(" in ")
+        inIterationExpr.target.accept(this)
+        buffer.append(" */")
+    }
+
+    override fun visitNoExpr(noExpr: NoExpr) {
+        // no-op
+    }
+
+    override fun visitNullLiteral(nullLiteral: NullLiteral) {
+        buffer.append("null")
+    }
+
+    override fun visitTypeCheckExpr(typeCheckExpr: TypeCheckExpr) {
+        throw UnsupportedConstruct(typeCheckExpr, "a conformance test 'x == T'", targetName)
+    }
+
+    override fun visitWithExpr(withExpr: WithExpr) {
+        throw UnsupportedConstruct(withExpr, "a `with` builder", targetName)
     }
 
     // --- stdlib sources and magic declarations ------------------------------
