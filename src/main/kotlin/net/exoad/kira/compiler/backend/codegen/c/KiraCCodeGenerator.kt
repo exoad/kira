@@ -44,7 +44,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         const val TEMPLATE_FILE = "c_generator.c"
         const val DEFAULT_OUTPUT = "out.kira.c"
         /** C keywords: never renamed by the minifier. */
-        private val C_KEYWORDS = setOf(
+        internal val C_KEYWORDS = setOf(
             "auto", "break", "case", "char", "const", "continue", "default", "do",
             "double", "else", "enum", "extern", "float", "for", "goto", "if",
             "inline", "int", "long", "register", "restrict", "return", "short",
@@ -77,7 +77,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     override val targetName = "C"
     override val defaultOutput: String = DEFAULT_OUTPUT
 
-    private val magicBindings by lazy { CMagicBindingTable(compilationUnit.options.stdlibSources) }
+    internal val magicBindings by lazy { CMagicBindingTable(compilationUnit.options.stdlibSources) }
 
     /**
      * User-declared identifiers that the minifier may rename in the emitted
@@ -85,15 +85,15 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * so the set is always precisely what was emitted (missing a name only
      * leaves it readable; never breaks the build).
      */
-    private val userSymbols = linkedSetOf<String>()
-    private val requiredIncludes = linkedSetOf<String>()
+    internal val userSymbols = linkedSetOf<String>()
+    internal val requiredIncludes = linkedSetOf<String>()
     /**
      * Which function names each module's calls reach before the ambient
      * magic names (its own members, then its `use`d modules' `pub` ones).
      * Lazy, because method bodies are emitted before the prototype pass that
      * fills [functionParamNames], so that table cannot serve the call side.
      */
-    private val functionScopes: ModuleFunctionScopes by lazy {
+    internal val functionScopes: ModuleFunctionScopes by lazy {
         ModuleFunctionScopes.collect(compilationUnit) { isMagicDecl(it) }
     }
     /**
@@ -102,7 +102,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * source of the final walk; null only outside any module's code, where
      * a call falls back to the binding table.
      */
-    private var callerModuleUri: String? = null
+    internal var callerModuleUri: String? = null
     /**
      * The C symbols the magic tables lower calls to (`floor`, `fmin`,
      * `kira_assert`, ...) and the magic names they lower (`abs`, `min`,
@@ -110,19 +110,19 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * name (a private `fx floor` in `app:util`, an Int32 `fx abs`), but its
      * C definition may not: see [userFunctionCName].
      */
-    private val cReservedFunctionNames: Set<String> by lazy {
+    internal val cReservedFunctionNames: Set<String> by lazy {
         magicBindings.symbols() + CIntrinsicsTable.symbols() +
             magicBindings.names() + CIntrinsicsTable.names()
     }
-    private val opaqueTypes by lazy {
+    internal val opaqueTypes by lazy {
         compilationUnit.collectIntrinsicMarkedTypeNames("_opaque") +
             compilationUnit.allOpaqueTypes()
     }
-    private val externFunctions by lazy {
+    internal val externFunctions by lazy {
         compilationUnit.allExternFunctions()
     }
     /** Simple name -> Kira type name for print-format heuristics in the current unit. */
-    private val knownValueTypes = mutableMapOf<String, String>()
+    internal val knownValueTypes = mutableMapOf<String, String>()
     /**
      * Simple name -> Kira type arguments of a container-typed value
      * (`entries: Map<Str, Int32>` records `[Str, Int32]`).
@@ -130,53 +130,53 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * Containers erase to `KiraSlot` in C, so this is what lets codegen cast a
      * slot back to the element type the program declared.
      */
-    private val containerTypeArgs = mutableMapOf<String, List<String>>()
+    internal val containerTypeArgs = mutableMapOf<String, List<String>>()
     /**
      * Class methods lowered as free functions: mangledName -> return type.
      * Call site: `recv.method(args)` becomes `Class_method(&recv, args)`.
      */
-    private val methodReturnTypes = mutableMapOf<String, String>()
+    internal val methodReturnTypes = mutableMapOf<String, String>()
     /** Simple method name -> list of (className, mangledName) for call-site resolution. */
-    private val methodsBySimpleName = mutableMapOf<String, MutableList<Pair<String, String>>>()
+    internal val methodsBySimpleName = mutableMapOf<String, MutableList<Pair<String, String>>>()
     /** Class field name -> field type (best-effort; last writer wins on collisions). */
-    private val fieldTypes = mutableMapOf<String, String>()
-    private var currentModuleUri: String? = null
-    private var emittingClassMembers = false
+    internal val fieldTypes = mutableMapOf<String, String>()
+    internal var currentModuleUri: String? = null
+    internal var emittingClassMembers = false
     /** When emitting a method body, the receiver type name (for bare field refs). */
-    private var currentMethodClass: String? = null
+    internal var currentMethodClass: String? = null
     /** True while emitting the `.member` side of MemberAccess: no this-> rewrite. */
-    private var suppressThisRewrite = false
+    internal var suppressThisRewrite = false
 
     /**
      * Generic class templates keyed by base name (`Box` for `class Box<T>`).
      * Specialized forms are emitted on demand from call/init sites.
      */
-    private val genericClassTemplates = mutableMapOf<String, ClassDecl>()
+    internal val genericClassTemplates = mutableMapOf<String, ClassDecl>()
     /** Generic free-function templates keyed by function name (`id` for `fx id<T>`). */
-    private val genericFunctionTemplates = mutableMapOf<String, FunctionDecl>()
+    internal val genericFunctionTemplates = mutableMapOf<String, FunctionDecl>()
     /** Requested class specializations: mangled name -> (template, type-arg names). */
-    private val classSpecializations = linkedMapOf<String, Pair<ClassDecl, List<String>>>()
+    internal val classSpecializations = linkedMapOf<String, Pair<ClassDecl, List<String>>>()
     /** Requested function specializations: mangled name -> (template, type-arg names). */
-    private val functionSpecializations = linkedMapOf<String, Pair<FunctionDecl, List<String>>>()
+    internal val functionSpecializations = linkedMapOf<String, Pair<FunctionDecl, List<String>>>()
     /**
      * Active type-parameter substitution while emitting a monomorphized body
      * (`T` -> `Int32`). Empty outside specialized emission.
      */
-    private var typeSubst: Map<String, String> = emptyMap()
+    internal var typeSubst: Map<String, String> = emptyMap()
 
     /** User-defined (non-magic) class names. These get ARC heap allocation. */
-    private val userClassNames = mutableSetOf<String>()
+    internal val userClassNames = mutableSetOf<String>()
     /** User class name -> ordered list of (fieldName, fieldType) for init lowering. */
-    private val userClassFields = mutableMapOf<String, List<Pair<String, String>>>()
+    internal val userClassFields = mutableMapOf<String, List<Pair<String, String>>>()
     /**
      * Stack of ARC scopes, innermost last. Each holds the class-typed locals
      * declared directly in that block, so a release lands inside the C block
      * that declared the variable rather than at function scope.
      */
-    private val arcScopes = ArrayDeque<MutableList<Pair<String, String>>>()
+    internal val arcScopes = ArrayDeque<MutableList<Pair<String, String>>>()
 
     /** Collect non-magic user classes (concrete + specialized) for ARC lowering. */
-    private fun collectUserClasses() {
+    internal fun collectUserClasses() {
         eachClassDecl { decl ->
             val base = baseTypeNameOf(decl.name)
             if (isMagicDecl(decl) || isOpaqueTypeName(base)) return@eachClassDecl
@@ -189,17 +189,17 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         classSpecializations.keys.forEach { userClassNames.add(it) }
     }
 
-    private fun pushArcScope() {
+    internal fun pushArcScope() {
         arcScopes.addLast(mutableListOf())
     }
 
     /** Register a class-typed local in the innermost open scope. */
-    private fun registerArcLocal(name: String, className: String) {
+    internal fun registerArcLocal(name: String, className: String) {
         arcScopes.lastOrNull()?.add(name to className)
     }
 
     /** Containers that own heap storage and must be disposed at scope end. */
-    private val disposableContainers = setOf("List", "Map", "Set", "Stack", "Queue", "Deque")
+    internal val disposableContainers = setOf("List", "Map", "Set", "Stack", "Queue", "Deque")
 
     /**
      * Emit the cleanup for one scope entry. Class references are refcounted;
@@ -207,7 +207,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * an Arr literal points at a stack compound literal, so freeing it by type
      * alone would be wrong.
      */
-    private fun emitArcRelease(name: String, kind: String) {
+    internal fun emitArcRelease(name: String, kind: String) {
         if (kind in disposableContainers) {
             appendIndented(kind)
             buffer.append("_dispose(&")
@@ -229,7 +229,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * releases; emitting again here would be unreachable code (and a second
      * release on any path that did reach it).
      */
-    private fun popArcScope(exclude: String? = null, terminated: Boolean = false) {
+    internal fun popArcScope(exclude: String? = null, terminated: Boolean = false) {
         val scope = arcScopes.removeLastOrNull() ?: return
         if (terminated) return
         scope.asReversed().forEach { (name, kind) ->
@@ -238,7 +238,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     /** True when [statements] ends in a `return`, so control cannot fall through. */
-    private fun endsWithReturn(statements: List<Statement>?): Boolean {
+    internal fun endsWithReturn(statements: List<Statement>?): Boolean {
         val last = statements?.lastOrNull() ?: return false
         return last is ReturnStatement || last.expr is ReturnStatement
     }
@@ -248,7 +248,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * used just before an early `return`, where the C block braces have not
      * been closed yet.
      */
-    private fun emitArcReleasesBeforeReturn(exclude: String?) {
+    internal fun emitArcReleasesBeforeReturn(exclude: String?) {
         arcScopes.asReversed().forEach { scope ->
             scope.asReversed().forEach { (name, kind) ->
                 if (name != exclude) emitArcRelease(name, kind)
@@ -257,18 +257,18 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     /** True when [expr] is a bare reference we do not own (needs a retain to store). */
-    private fun isBorrowedRef(expr: Expr): Boolean {
+    internal fun isBorrowedRef(expr: Expr): Boolean {
         return expr is Identifier || expr is MemberAccessExpr
     }
 
     /** The scope-tracked local a return statement hands ownership of, if any. */
-    private fun returnedArcLocal(expr: Expr): String? {
+    internal fun returnedArcLocal(expr: Expr): String? {
         val name = (expr as? Identifier)?.value ?: return null
         return if (arcScopes.any { scope -> scope.any { it.first == name } }) name else null
     }
 
     /** One trait method signature, with concrete (resolved) param and return types. */
-    private data class TraitMethodSig(
+    internal data class TraitMethodSig(
         val name: String,
         val params: List<String>,
         val returnType: String,
@@ -276,30 +276,30 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     )
 
     /** Non-generic user trait names (lower to by-value interface structs). */
-    private val traitNames = mutableSetOf<String>()
+    internal val traitNames = mutableSetOf<String>()
     /** Trait name -> ordered method signatures (flattened with trait ancestors). */
-    private val traitMethodSigs = mutableMapOf<String, List<TraitMethodSig>>()
+    internal val traitMethodSigs = mutableMapOf<String, List<TraitMethodSig>>()
     /** Class name -> trait names it implements (transitively through trait parents). */
-    private val classTraits = mutableMapOf<String, MutableList<String>>()
+    internal val classTraits = mutableMapOf<String, MutableList<String>>()
     /** Mangled method name -> parameter type names, for call-site trait coercion. */
-    private val methodParamTypes = mutableMapOf<String, List<String>>()
+    internal val methodParamTypes = mutableMapOf<String, List<String>>()
 
     /** Mangled method name -> Kira parameter names, for binding named arguments. */
-    private val methodParamNames = mutableMapOf<String, List<String>>()
+    internal val methodParamNames = mutableMapOf<String, List<String>>()
 
     /** Free function name (Kira or specialized) -> Kira parameter names. */
-    private val functionParamNames = mutableMapOf<String, List<String>>()
+    internal val functionParamNames = mutableMapOf<String, List<String>>()
     /** Free/specialized function name -> parameter type names, for call-site trait coercion. */
-    private val functionParamTypes = mutableMapOf<String, List<String>>()
+    internal val functionParamTypes = mutableMapOf<String, List<String>>()
     /** Return type of the function/method body currently being emitted. */
-    private var currentReturnType: String? = null
+    internal var currentReturnType: String? = null
 
     /**
      * Discover user traits, their flattened method sets, and which classes
      * implement them (via the class parent list). Generic traits are skipped
      * for now: they are used by magic prelude classes, never lowered here.
      */
-    private fun collectTraits() {
+    internal fun collectTraits() {
         val rawTraits = linkedMapOf<String, TraitDecl>()
         compilationUnit.allSources().forEach { source ->
             if (shouldSkipSource(source)) return@forEach
@@ -367,7 +367,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     /** Emit trait interface structs + vtable structs (no trampolines yet). */
-    private fun emitTraitStructs() {
+    internal fun emitTraitStructs() {
         traitNames.sorted().forEach { trait ->
             val sigs = traitMethodSigs[trait] ?: return@forEach
             if (sigs.isEmpty()) return@forEach
@@ -404,7 +404,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * emitFunctionPrototypes so every class method is registered. Also
      * validates that the class actually provides every trait method.
      */
-    private fun emitTraitTables() {
+    internal fun emitTraitTables() {
         classTraits.forEach { (className, traits) ->
             traits.distinct().sorted().forEach { trait ->
                 val sigs = traitMethodSigs[trait] ?: return@forEach
@@ -444,7 +444,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * when the declared target type is a trait and the expression is a class
      * value of a type implementing it.
      */
-    private fun emitCoercedTraitValue(expr: Expr, declaredType: String) {
+    internal fun emitCoercedTraitValue(expr: Expr, declaredType: String) {
         val argType = receiverTypeOf(expr)
         val implTraits = argType?.let { classTraits[it] }
         if (declaredType in traitNames && implTraits != null && declaredType in implTraits) {
@@ -482,7 +482,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * surface names plus the composed forms (mangled methods, specializations,
      * vtable / trampoline names) the emitter actually wrote.
      */
-    private fun collectUserSymbols(): Set<String> {
+    internal fun collectUserSymbols(): Set<String> {
         userSymbols.addAll(userClassNames)
         userSymbols.addAll(methodReturnTypes.keys)
         userSymbols.addAll(classSpecializations.keys)
@@ -561,7 +561,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return buffer.toString()
     }
 
-    private fun eachClassDecl(action: (ClassDecl) -> Unit) {
+    internal fun eachClassDecl(action: (ClassDecl) -> Unit) {
         compilationUnit.allSources().forEach { source ->
             if (shouldSkipSource(source)) return@forEach
             source.ast.statements.forEach { stmt ->
@@ -583,7 +583,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * invocation, so the symbol reaches this backend whether or not the semantic pass ran
      * [ExternIntrinsic.apply] (a `runSemantic = false` emit skips it).
      */
-    private fun externCSymbolOf(source: SourceContext, node: ASTNode, kiraName: String): String {
+    internal fun externCSymbolOf(source: SourceContext, node: ASTNode, kiraName: String): String {
         val invocation = runCatching { source.intrinsicInvocationsOf(node) }.getOrNull()
             ?.firstOrNull { it.intrinsicKey.name == ExternIntrinsic.name }
             ?: return kiraName
@@ -601,7 +601,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * refuses every other target of `@_extern` under `--target c` ([ExternIntrinsic.apply]);
      * this backend reads the top-level statements only, whether or not that pass ran.
      */
-    private fun harvestForeignMarks() {
+    internal fun harvestForeignMarks() {
         compilationUnit.allSources().forEach { source ->
             if (shouldSkipSource(source)) return@forEach
             val marks = runCatching { source.astIntrinsicMarked }.getOrNull() ?: return@forEach
@@ -644,7 +644,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun eachFunctionDecl(action: (FunctionDecl) -> Unit) {
+    internal fun eachFunctionDecl(action: (FunctionDecl) -> Unit) {
         compilationUnit.allSources().forEach { source ->
             if (shouldSkipSource(source)) return@forEach
             source.ast.statements.forEach { stmt ->
@@ -661,20 +661,20 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     /** True when the class declaration introduces type parameters (`class Box<T>`). */
-    private fun isGenericClass(classDecl: ClassDecl): Boolean {
+    internal fun isGenericClass(classDecl: ClassDecl): Boolean {
         return classDecl.name.children.isNotEmpty()
     }
 
-    private fun isGenericFunction(functionDecl: FunctionDecl): Boolean {
+    internal fun isGenericFunction(functionDecl: FunctionDecl): Boolean {
         return functionDecl.generics.isNotEmpty()
     }
 
-    private fun specializedName(base: String, typeArgs: List<String>): String {
+    internal fun specializedName(base: String, typeArgs: List<String>): String {
         if (typeArgs.isEmpty()) return base
         return base + typeArgs.joinToString(separator = "") { "_$it" }
     }
 
-    private fun baseTypeNameOf(type: Type): String {
+    internal fun baseTypeNameOf(type: Type): String {
         // Every lowering of a type passes through here, so this is where a
         // form this backend cannot lower is refused.
         guardNewTypeForms(type)
@@ -690,7 +690,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * specialization mangling (`Box<Int32>` -> `Box_Int32`, bare `T` -> `Int32`).
      * Magic collections (`Arr`/`Map`/...) erase type args at the C boundary.
      */
-    private fun resolveKiraTypeName(type: Type): String {
+    internal fun resolveKiraTypeName(type: Type): String {
         val base = baseTypeNameOf(type)
         val resolvedBase = typeSubst[base] ?: base
         if (type.children.isEmpty()) {
@@ -705,7 +705,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return specializedName(resolvedBase, args)
     }
 
-    private fun collectGenericTemplates() {
+    internal fun collectGenericTemplates() {
         eachClassDecl { decl ->
             if (isGenericClass(decl)) {
                 genericClassTemplates[baseTypeNameOf(decl.name)] = decl
@@ -718,7 +718,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun requestClassSpecialization(type: Type) {
+    internal fun requestClassSpecialization(type: Type) {
         val base = baseTypeNameOf(type)
         if (type.children.isEmpty()) return
         val template = genericClassTemplates[base] ?: return
@@ -729,7 +729,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         type.children.forEach { requestClassSpecialization(it) }
     }
 
-    private fun requestFunctionSpecialization(name: String, typeArgs: List<Type>) {
+    internal fun requestFunctionSpecialization(name: String, typeArgs: List<Type>) {
         if (typeArgs.isEmpty()) return
         val template = genericFunctionTemplates[name] ?: return
         val args = typeArgs.map { resolveKiraTypeName(it) }
@@ -738,7 +738,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         typeArgs.forEach { requestClassSpecialization(it) }
     }
 
-    private fun collectSpecializationSites() {
+    internal fun collectSpecializationSites() {
         compilationUnit.allSources().forEach { source ->
             if (shouldSkipSource(source)) return@forEach
             walkExprs(source.ast) { expr ->
@@ -773,7 +773,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * Lightweight AST walk for specialization discovery. Covers the node shapes
      * the baseline backend actually emits; unknown nodes are skipped.
      */
-    private fun walkExprs(node: Any?, visit: (Any) -> Unit) {
+    internal fun walkExprs(node: Any?, visit: (Any) -> Unit) {
         if (node == null) return
         visit(node)
         when (node) {
@@ -851,7 +851,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun emitStructForwardDecls() {
+    internal fun emitStructForwardDecls() {
         val names = linkedSetOf<String>()
         eachClassDecl {
             if (!isGenericClass(it) && !isOpaqueTypeName(baseTypeNameOf(it.name))) {
@@ -868,14 +868,14 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         buffer.appendLine()
     }
 
-    private fun emitOpaqueTypedefs() {
+    internal fun emitOpaqueTypedefs() {
         opaqueTypes.sorted().forEach { name ->
             // Incomplete struct tag; values are name* in mapTypeName.
             buffer.appendLine("typedef struct $name $name;")
         }
     }
 
-    private fun emitStructBodies() {
+    internal fun emitStructBodies() {
         eachClassDecl {
             if (!isGenericClass(it) && !isOpaqueTypeName(baseTypeNameOf(it.name))) {
                 visitClassDecl(it)
@@ -883,7 +883,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun emitSpecializedClassBodies() {
+    internal fun emitSpecializedClassBodies() {
         // Snapshot keys: specialization set is fixed after collection.
         classSpecializations.entries.toList().forEach { (mangled, pair) ->
             val (template, args) = pair
@@ -891,7 +891,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun emitSpecializedClass(mangled: String, template: ClassDecl, args: List<String>) {
+    internal fun emitSpecializedClass(mangled: String, template: ClassDecl, args: List<String>) {
         enterModuleOf(template)
         val paramNames = template.name.children.map { baseTypeNameOf(it) }
         val subst = paramNames.zip(args).toMap()
@@ -1021,14 +1021,14 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         typeSubst = prev
     }
 
-    private fun emitSpecializedFunctionBodies() {
+    internal fun emitSpecializedFunctionBodies() {
         functionSpecializations.entries.toList().forEach { (mangled, pair) ->
             val (template, args) = pair
             emitSpecializedFunction(mangled, template, args)
         }
     }
 
-    private fun emitSpecializedFunction(mangled: String, template: FunctionDecl, args: List<String>) {
+    internal fun emitSpecializedFunction(mangled: String, template: FunctionDecl, args: List<String>) {
         enterModuleOf(template)
         val paramNames = template.generics.map { baseTypeNameOf(it) }
         val subst = paramNames.zip(args).toMap()
@@ -1077,7 +1077,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         typeSubst = prev
     }
 
-    private fun visitRootASTNodeSkippingTypes(node: RootASTNode) {
+    internal fun visitRootASTNodeSkippingTypes(node: RootASTNode) {
         node.statements.forEach { stmt ->
             val expr: Any? = when (stmt) {
                 is ClassDecl -> stmt
@@ -1093,7 +1093,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     /** Each user module-level binding declared before any body: a body may read one a later module defines. */
-    private fun emitGlobalDeclarations() {
+    internal fun emitGlobalDeclarations() {
         var any = false
         emittableSources().filterNot { shouldSkipSource(it) }.forEach { source ->
             source.ast.statements.forEach { stmt ->
@@ -1110,7 +1110,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         if (any) buffer.appendLine()
     }
 
-    private fun emitFunctionPrototypes() {
+    internal fun emitFunctionPrototypes() {
         val prototypes = linkedSetOf<String>()
         emittableSources().forEach { source ->
             collectFunctionPrototypes(source.ast, prototypes)
@@ -1120,7 +1120,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         buffer.appendLine()
     }
 
-    private fun collectFunctionPrototypes(node: RootASTNode, out: MutableSet<String>) {
+    internal fun collectFunctionPrototypes(node: RootASTNode, out: MutableSet<String>) {
         node.statements.forEach { stmt ->
             val expr: Any? = when (stmt) {
                 is FunctionDecl -> stmt
@@ -1230,7 +1230,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun functionPrototypeLine(functionDecl: FunctionDecl): String {
+    internal fun functionPrototypeLine(functionDecl: FunctionDecl): String {
         val kiraName = functionLikeName(functionDecl.name)
         val functionName = if (isExternFunction(kiraName)) externCName(kiraName) else userFunctionCName(kiraName)
         val returnTypeName = typeNameOf(functionDecl.def.returnTypeSpecifier)
@@ -1265,12 +1265,12 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
 
 
-    private fun typeNameOf(type: Type): String {
+    internal fun typeNameOf(type: Type): String {
         // Prefer specialized / substituted names so Box<Int32> and bare T lower correctly.
         return resolveKiraTypeName(type)
     }
 
-    private fun mapIntrinsicName(rawName: String): String {
+    internal fun mapIntrinsicName(rawName: String): String {
         val canonical = rawName.removePrefix("@").trim('_').lowercase()
         // Magic names resolve through the loaded binding manifest first; the
         // intrinsic table remains as a fallback for unbound names (print family
@@ -1280,14 +1280,14 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
             ?: rawName.removePrefix("@")
     }
 
-    private fun includeForIntrinsic(rawName: String) {
+    internal fun includeForIntrinsic(rawName: String) {
         val canonical = rawName.removePrefix("@").trim('_').lowercase()
         val includes = magicBindings.includesOrNull(canonical)
             ?: CIntrinsicsTable.resolveIncludes(canonical)
         requiredIncludes.addAll(includes)
     }
 
-    private fun mapTypeName(typeName: String): String {
+    internal fun mapTypeName(typeName: String): String {
         CMagicTypeLowering.resolve(typeName)?.let { return it.cType }
         // Foreign opaque handles are C pointers (never Kira ARC objects).
         if (opaqueTypes.contains(typeName)) {
@@ -1308,19 +1308,19 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun isOpaqueTypeName(typeName: String): Boolean {
+    internal fun isOpaqueTypeName(typeName: String): Boolean {
         return opaqueTypes.contains(typeName)
     }
 
-    private fun isExternFunction(name: String): Boolean {
+    internal fun isExternFunction(name: String): Boolean {
         return externFunctions.containsKey(name)
     }
 
-    private fun externCName(name: String): String {
+    internal fun externCName(name: String): String {
         return externFunctions[name] ?: name
     }
 
-    private fun isCollectionType(typeName: String?): Boolean {
+    internal fun isCollectionType(typeName: String?): Boolean {
         return typeName != null && typeName in CMagicTypeLowering.slotContainers
     }
 
@@ -1328,40 +1328,40 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * Remember `Map<Str, Int32>` as `[Str, Int32]` for [name] so slot casts can
      * recover the element type later. No-op for non-container types.
      */
-    private fun recordContainerTypeArgs(name: String, typeName: String, type: Type) {
+    internal fun recordContainerTypeArgs(name: String, typeName: String, type: Type) {
         if (typeName !in CMagicTypeLowering.slotContainers) return
         if (type.children.isEmpty()) return
         containerTypeArgs[name] = type.children.map { resolveKiraTypeName(it) }
     }
 
     /** Element type of the Arr literal currently being emitted, when known. */
-    private var pendingArrayElementType: String? = null
+    internal var pendingArrayElementType: String? = null
 
     /** True while emitting the body of `main: () Void`, which is `Int32 main` in C. */
-    private var inHostMain = false
+    internal var inHostMain = false
 
     /**
      * Serial number for container while-in loops: each loop's view and index
      * locals get a fresh name, so sibling loops in one C scope never clash.
      */
-    private var forInSerial = 0
+    internal var forInSerial = 0
 
-    private fun isStrType(kiraType: String?): Boolean {
+    internal fun isStrType(kiraType: String?): Boolean {
         return kiraType == "Str"
     }
 
     /** True when [expr] already produces a `Maybe` (so it needs no wrapping). */
-    private fun isMaybeTyped(expr: Expr): Boolean {
+    internal fun isMaybeTyped(expr: Expr): Boolean {
         return receiverTypeOf(expr) == "Maybe"
     }
 
     /** True when [expr] is the stdlib `null` global. */
-    private fun isNullLiteral(expr: Expr): Boolean {
+    internal fun isNullLiteral(expr: Expr): Boolean {
         return expr is NullLiteral || (expr is Identifier && expr.value == "null")
     }
 
     /** Wrap a plain value into `Maybe<T>`; `null` becomes the absent case. */
-    private fun emitMaybeCoercion(expr: Expr, elementType: String?) {
+    internal fun emitMaybeCoercion(expr: Expr, elementType: String?) {
         if (isNullLiteral(expr)) {
             buffer.append("Maybe_none()")
             return
@@ -1372,21 +1372,21 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     /** Kira types whose C representation is a pointer, so they slot via intptr_t. */
-    private fun isPointerSlotType(kiraType: String?): Boolean {
+    internal fun isPointerSlotType(kiraType: String?): Boolean {
         if (kiraType == null) return false
         return kiraType == "Str" || kiraType == "Any" ||
             userClassNames.contains(kiraType) || opaqueTypes.contains(kiraType)
     }
 
     /** Wrap an element as it goes *into* a slot container. */
-    private fun emitSlotIn(elementType: String?, value: Expr) {
+    internal fun emitSlotIn(elementType: String?, value: Expr) {
         buffer.append(if (isPointerSlotType(elementType)) "KIRA_SLOT_PTR(" else "KIRA_SLOT(")
         value.accept(this)
         buffer.append(")")
     }
 
     /** Unwrap a slot back to [elementType]; emits [inner] as the slot expression. */
-    private fun emitSlotOut(elementType: String?, inner: () -> Unit) {
+    internal fun emitSlotOut(elementType: String?, inner: () -> Unit) {
         if (elementType == null || elementType == "Void") {
             inner()
             return
@@ -1400,7 +1400,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     /** Kira type arguments recorded for a container-typed value (`Map<Str, Int32>` -> [Str, Int32]). */
-    private fun receiverTypeArgs(expr: Expr): List<String> {
+    internal fun receiverTypeArgs(expr: Expr): List<String> {
         val name = when (expr) {
             is Identifier -> expr.value
             is MemberAccessExpr -> (expr.member as? Identifier)?.value
@@ -1411,7 +1411,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     /** `Type_method(&recv, ...)` with each argument emitted by its own lambda. */
-    private fun emitRuntimeCall(
+    internal fun emitRuntimeCall(
         fn: String,
         receiver: Expr,
         byPointer: Boolean = true,
@@ -1435,7 +1435,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * that boundary is wrapped on the way in and cast back on the way out using
      * the type arguments recorded at declaration time.
      */
-    private fun tryEmitCollectionMethod(methodName: String, receiver: Expr, args: List<Expr>): Boolean {
+    internal fun tryEmitCollectionMethod(methodName: String, receiver: Expr, args: List<Expr>): Boolean {
         val recvType = receiverTypeOf(receiver) ?: return false
         val targs = receiverTypeArgs(receiver)
         return when (recvType) {
@@ -1455,7 +1455,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     // ---- Str -------------------------------------------------------------
 
-    private fun emitStrMethod(methodName: String, receiver: Expr, args: List<Expr>): Boolean {
+    internal fun emitStrMethod(methodName: String, receiver: Expr, args: List<Expr>): Boolean {
         val arity = when (methodName) {
             "length", "isEmpty", "trim", "toLower", "toUpper", "hashCode" -> 0
             "charAt", "contains", "startsWith", "endsWith", "equals", "split" -> 1
@@ -1478,7 +1478,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     // ---- Num -------------------------------------------------------------
 
-    private fun emitNumMethod(methodName: String, recvType: String, receiver: Expr, args: List<Expr>): Boolean {
+    internal fun emitNumMethod(methodName: String, recvType: String, receiver: Expr, args: List<Expr>): Boolean {
         // Numeric conversions are plain C casts; abs picks the right libc call.
         val target = when (methodName) {
             "toInt32" -> "Int32"
@@ -1512,7 +1512,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     // ---- Arr -------------------------------------------------------------
 
-    private fun emitArrMethod(methodName: String, receiver: Expr, args: List<Expr>, elem: String?): Boolean {
+    internal fun emitArrMethod(methodName: String, receiver: Expr, args: List<Expr>, elem: String?): Boolean {
         when (methodName) {
             "size", "isEmpty" -> {
                 emitRuntimeCall("Arr_$methodName", receiver)
@@ -1556,7 +1556,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     // ---- List ------------------------------------------------------------
 
-    private fun emitListMethod(methodName: String, receiver: Expr, args: List<Expr>, elem: String?): Boolean {
+    internal fun emitListMethod(methodName: String, receiver: Expr, args: List<Expr>, elem: String?): Boolean {
         when (methodName) {
             "size", "isEmpty", "clear", "toArr" -> {
                 emitRuntimeCall("List_$methodName", receiver)
@@ -1606,7 +1606,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     // ---- Map -------------------------------------------------------------
 
-    private fun emitMapMethod(
+    internal fun emitMapMethod(
         methodName: String,
         receiver: Expr,
         args: List<Expr>,
@@ -1652,7 +1652,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     // ---- Set -------------------------------------------------------------
 
-    private fun emitSetMethod(methodName: String, receiver: Expr, args: List<Expr>, elem: String?): Boolean {
+    internal fun emitSetMethod(methodName: String, receiver: Expr, args: List<Expr>, elem: String?): Boolean {
         when (methodName) {
             "size", "isEmpty", "clear", "toArr" -> {
                 emitRuntimeCall("Set_$methodName", receiver)
@@ -1669,7 +1669,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     // ---- Stack / Queue / Deque -------------------------------------------
 
-    private fun emitLinearAdtMethod(
+    internal fun emitLinearAdtMethod(
         methodName: String,
         recvType: String,
         receiver: Expr,
@@ -1700,7 +1700,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     // ---- Maybe / Result --------------------------------------------------
 
-    private fun emitMaybeMethod(methodName: String, receiver: Expr, args: List<Expr>, elem: String?): Boolean {
+    internal fun emitMaybeMethod(methodName: String, receiver: Expr, args: List<Expr>, elem: String?): Boolean {
         when (methodName) {
             "isSome", "isNone" -> {
                 emitRuntimeCall("Maybe_$methodName", receiver)
@@ -1721,7 +1721,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun emitResultMethod(
+    internal fun emitResultMethod(
         methodName: String,
         receiver: Expr,
         args: List<Expr>,
@@ -1785,7 +1785,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * The maps keyed by name (`knownValueTypes`, `fieldTypes`, ...) keep the
      * Kira spelling; only emission goes through here.
      */
-    private fun cName(name: String): String {
+    internal fun cName(name: String): String {
         return if (name.indexOf('_') < 0) name else name.replace("_", "_0")
     }
 
@@ -1809,7 +1809,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * meet a constructor). Extern functions never come here: they carry
      * their own C name.
      */
-    private fun userFunctionCName(kiraName: String): String {
+    internal fun userFunctionCName(kiraName: String): String {
         return if (kiraName in cReservedFunctionNames) "${kiraName}_user" else kiraName
     }
 
@@ -1839,15 +1839,15 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * emitted. A declaration no source owns at top level (none today) keeps
      * the enclosing scope.
      */
-    private fun enterModuleOf(decl: Decl) {
+    internal fun enterModuleOf(decl: Decl) {
         functionScopes.moduleOf(decl)?.let { callerModuleUri = it }
     }
 
-    private fun mangleMethodName(className: String, methodName: String): String {
+    internal fun mangleMethodName(className: String, methodName: String): String {
         return "${className}_$methodName"
     }
 
-    private fun registerMethod(
+    internal fun registerMethod(
         className: String,
         methodName: String,
         returnType: String,
@@ -1864,7 +1864,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return mangled
     }
 
-    private fun resolveMethodMangled(methodName: String, receiverType: String?): String? {
+    internal fun resolveMethodMangled(methodName: String, receiverType: String?): String? {
         val candidates = methodsBySimpleName[methodName] ?: return null
         if (receiverType != null) {
             candidates.firstOrNull { it.first == receiverType }?.let { return it.second }
@@ -1933,7 +1933,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * Check if a bare function call name is actually a method on the current class.
      * Returns the mangled method name if found, null otherwise.
      */
-    private fun tryResolveAsCurrentMethod(funcName: String): String? {
+    internal fun tryResolveAsCurrentMethod(funcName: String): String? {
         if (currentMethodClass == null) return null
         return resolveMethodMangled(funcName, currentMethodClass!!)
     }
@@ -1955,211 +1955,37 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
 
     override fun visitIfSelectionStatement(ifSelectionStatement: IfSelectionStatement) {
-        appendIndented("if(")
-        ifSelectionStatement.expr.accept(this)
-        buffer.appendLine(")")
-        appendIndentedLine("{")
-        indentLevel++
-        pushArcScope()
-        ifSelectionStatement.thenStatements.forEach { it.accept(this) }
-        popArcScope(terminated = endsWithReturn(ifSelectionStatement.thenStatements))
-        indentLevel--
-        appendIndented("}")
-        if (ifSelectionStatement.elseBranches.isEmpty()) {
-            buffer.appendLine()
-            return
-        }
-        // Keep "} else" / "} else if" on the same structural block
-        ifSelectionStatement.elseBranches.forEach { branch ->
-            buffer.append(" ")
-            branch.accept(this)
-        }
+        emitIfSelectionStatement(ifSelectionStatement)
     }
 
     override fun visitIfElseIfBranchStatement(ifElseIfBranchNode: ElseIfBranchStatement) {
-        buffer.append("else if(")
-        ifElseIfBranchNode.condition.accept(this)
-        buffer.appendLine(")")
-        appendIndentedLine("{")
-        indentLevel++
-        pushArcScope()
-        ifElseIfBranchNode.statements.forEach { it.accept(this) }
-        popArcScope(terminated = endsWithReturn(ifElseIfBranchNode.statements))
-        indentLevel--
-        appendIndentedLine("}")
+        emitIfElseIfBranchStatement(ifElseIfBranchNode)
     }
 
     override fun visitElseBranchStatement(elseBranchNode: ElseBranchStatement) {
-        buffer.appendLine("else")
-        appendIndentedLine("{")
-        indentLevel++
-        pushArcScope()
-        elseBranchNode.statements.forEach { it.accept(this) }
-        popArcScope(terminated = endsWithReturn(elseBranchNode.statements))
-        indentLevel--
-        appendIndentedLine("}")
+        emitElseBranchStatement(elseBranchNode)
     }
 
     override fun visitWhileIterationStatement(whileIterationStatement: WhileIterationStatement) {
-        appendIndented("while(")
-        whileIterationStatement.condition.accept(this)
-        buffer.appendLine(")")
-        appendIndentedLine("{")
-        indentLevel++
-        pushArcScope()
-        whileIterationStatement.statements.forEach { it.accept(this) }
-        popArcScope(terminated = endsWithReturn(whileIterationStatement.statements))
-        indentLevel--
-        appendIndentedLine("}")
+        emitWhileIterationStatement(whileIterationStatement)
     }
 
     override fun visitReturnStatement(returnStatement: ReturnStatement) {
-        // A returned `c ? a : b` lowers as the if/else of returns it reads as.
-        (returnStatement.expr as? net.exoad.kira.compiler.frontend.parser.ast.expressions.IfExpr)?.let { returnsOf(it) }?.let {
-            it.accept(this)
-            return
-        }
-        // Releases must precede the `return`, or they are dead code. The
-        // returned local (if any) keeps its +1: ownership moves to the caller.
-        val moved = if (returnStatement.expr !is NoExpr) {
-            returnedArcLocal(returnStatement.expr)
-        } else {
-            null
-        }
-        emitArcReleasesBeforeReturn(moved)
-        appendIndented("return")
-        if (returnStatement.expr is NoExpr && inHostMain) {
-            // Kira's `main: () Void` is the host's `Int32 main`, so a bare
-            // return there must still produce the exit status.
-            buffer.append(" 0")
-        }
-        if (returnStatement.expr !is NoExpr) {
-            buffer.append(" ")
-            val rt = currentReturnType
-            if (rt != null && rt in traitNames) {
-                emitCoercedTraitValue(returnStatement.expr, rt)
-            } else {
-                returnStatement.expr.accept(this)
-            }
-        }
-        buffer.appendLine(";")
+        emitReturnStatement(returnStatement)
     }
 
     override fun visitInIterationStatement(inIterationStatement: InIterationStatement) {
-        val iterExpr = inIterationStatement.inIterationExpr
-        val target = iterExpr.target
-        if (target is RangeExpr) {
-            val name = cName(iterExpr.initializer.value)
-            val declared = iterExpr.declaredType?.let { typeNameOf(it) }
-            val cType = declared?.let { mapTypeName(it) } ?: "Int32"
-            // `while i: T in a..b` holds b: the end is read once, and the step stops there before `++`
-            // could pass the type's last value; `continue` takes the step too.
-            appendIndentedLine("{")
-            indentLevel++
-            if (target.exclusive) {
-                // `a..<b`: the end is read once and the loop stops below it, so the step never passes it.
-                appendIndented("for($cType $name = ")
-                target.begin.accept(this)
-                buffer.append(", ${name}_end = ")
-                target.end.accept(this)
-                buffer.appendLine("; $name < ${name}_end; ++$name)")
-            } else {
-                appendIndentedLine("_Bool ${name}_more = 1;")
-                appendIndented("for($cType $name = ")
-                target.begin.accept(this)
-                buffer.append(", ${name}_last = ")
-                target.end.accept(this)
-                buffer.appendLine("; ${name}_more && $name <= ${name}_last; ${name}_more = $name != ${name}_last && (++$name, 1))")
-            }
-            appendIndentedLine("{")
-            indentLevel++
-            pushArcScope()
-            if (declared != null) {
-                knownValueTypes[iterExpr.initializer.value] = declared
-            }
-            inIterationStatement.body.forEach { it.accept(this) }
-            popArcScope(terminated = endsWithReturn(inIterationStatement.body))
-            indentLevel--
-            appendIndentedLine("}")
-            indentLevel--
-            appendIndentedLine("}")
-            return
-        }
-        // Iteration over a container. The target is evaluated once into a
-        // view local (a shallow struct copy: the original keeps ownership),
-        // each element is unslotted into a loop variable of the declared
-        // element type, and that read is borrowed: it is never registered
-        // as an ARC local of the body. (This path used to be a stub that ran
-        // the body exactly once.)
-        val targetName = (target as? Identifier)?.value ?: target.toString()
-        val recvType = receiverTypeOf(target)
-        val (seqType, sizeOf, getAt) = when (recvType) {
-            "Arr" -> Triple("Arr", "Arr_size(&SEQ)", "Arr_get(SEQ, IDX)")
-            "List" -> Triple("List", "List_size(&SEQ)", "List_get(&SEQ, IDX)")
-            "Set" -> Triple("Set", "Set_size(&SEQ)", "KiraVec_get(&SEQ.items, IDX)")
-            else -> throw IllegalStateException(
-                "while-in over '$targetName': the C backend needs it to be an Arr, List or Set with a declared element type" +
-                    (recvType?.let { " (it is '$it')" } ?: " (its type is not known here)")
-            )
-        }
-        val elem = receiverTypeArgs(target).firstOrNull()
-            ?: throw IllegalStateException(
-                "while-in over '$targetName': its element type is unknown; declare it as $recvType<T>"
-            )
-        val serial = forInSerial++
-        val seq = "kira_seq$serial"
-        val idx = "kira_idx$serial"
-        val name = cName(iterExpr.initializer.value)
-        appendIndented("$seqType $seq = ")
-        target.accept(this)
-        buffer.appendLine(";")
-        appendIndentedLine("for(Int32 $idx = 0; $idx < ${sizeOf.replace("SEQ", seq)}; ++$idx)")
-        appendIndentedLine("{")
-        indentLevel++
-        appendIndented("")
-        buffer.append(mapTypeName(elem))
-        buffer.append(" ")
-        buffer.append(name)
-        buffer.append(" = ")
-        emitSlotOut(elem) { buffer.append(getAt.replace("SEQ", seq).replace("IDX", idx)) }
-        buffer.appendLine(";")
-        knownValueTypes[iterExpr.initializer.value] = elem
-        pushArcScope()
-        inIterationStatement.body.forEach { it.accept(this) }
-        popArcScope(terminated = endsWithReturn(inIterationStatement.body))
-        indentLevel--
-        appendIndentedLine("}")
+        emitInIterationStatement(inIterationStatement)
     }
 
     override fun visitUseStatement(useStatement: UseStatement) {
-        appendIndentedLine("/* use ${useStatement.moduleUri} */")
+        emitUseStatement(useStatement)
     }
 
 
 
     override fun visitBinaryExpr(binaryExpr: BinaryExpr) {
-        // `x in r` and a range as a value need the typed model, which this backend does not read.
-        if (binaryExpr.operator == BinaryOp.IN) {
-            throw UnsupportedConstruct(binaryExpr, "`in` outside a while-in loop (x in a..b, x in r)", targetName)
-        }
-        val opName = OperatorIntrinsics.binaryName(binaryExpr.operator)
-        // Non-primitive operands desugar to the op_* overload. When a side's
-        // type is unknown we keep the direct C operator (status quo).
-        if (opName != null &&
-            (isKnownNonPrimitive(binaryExpr.leftExpr) || isKnownNonPrimitive(binaryExpr.rightExpr))
-        ) {
-            emitOperatorCall(opName, listOf(binaryExpr.leftExpr, binaryExpr.rightExpr))
-            return
-        }
-        if (binaryExpr.operator == BinaryOp.USHR) {
-            emitLogicalShiftRight(binaryExpr.leftExpr, binaryExpr.rightExpr)
-            return
-        }
-        buffer.append("(")
-        binaryExpr.leftExpr.accept(this)
-        buffer.append(" ${binaryOpSymbol(binaryExpr.operator)} ")
-        binaryExpr.rightExpr.accept(this)
-        buffer.append(")")
+        emitBinaryExpr(binaryExpr)
     }
 
     /**
@@ -2168,7 +1994,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * are Int32 unless they need 64 bits; compound expressions take the type
      * of their first typed operand. Null when nothing is known.
      */
-    private fun scalarTypeOf(expr: Expr): String? {
+    internal fun scalarTypeOf(expr: Expr): String? {
         return when (expr) {
             is IntegerLiteral -> if (expr.value in Int.MIN_VALUE..Int.MAX_VALUE) "Int32" else "Int64"
             is FloatLiteral -> "Float64"
@@ -2192,7 +2018,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * unsigned type of the operand's width and come back. Unknown widths
      * fall back to 64 bits.
      */
-    private fun emitLogicalShiftRight(left: Expr, right: Expr) {
+    internal fun emitLogicalShiftRight(left: Expr, right: Expr) {
         val (unsigned, signed) = when (scalarTypeOf(left)) {
             "Int8" -> "UInt8" to "Int8"
             "Int16" -> "UInt16" to "Int16"
@@ -2208,9 +2034,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
 
     override fun visitAssignmentExpr(assignmentExpr: AssignmentExpr) {
-        storeInto(assignmentExpr.target, owned = !isBorrowedRef(assignmentExpr.value)) {
-            assignmentExpr.value.accept(this)
-        }
+        emitAssignmentExpr(assignmentExpr)
     }
 
     /**
@@ -2219,7 +2043,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * return); borrowed values (plain reads like `a = a`) go through
      * kira_rc_store which retains first.
      */
-    private fun storeInto(target: Expr, owned: Boolean, emitValue: () -> Unit) {
+    internal fun storeInto(target: Expr, owned: Boolean, emitValue: () -> Unit) {
         val targetType = receiverTypeOf(target)
         if (targetType != null && userClassNames.contains(targetType)) {
             val helper = if (owned) "kira_rc_store_owned" else "kira_rc_store"
@@ -2241,7 +2065,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * Strings and string-returning calls use "%s"; everything else "%d"
      * (good enough for Int* in the baseline backend).
      */
-    private fun printfFormatFor(expr: Expr): String {
+    internal fun printfFormatFor(expr: Expr): String {
         return when (expr) {
             is StringLiteral -> "%s"
             is FloatLiteral -> "%g"
@@ -2292,7 +2116,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         }
     }
 
-    private fun formatForTypeName(typeName: String?): String {
+    internal fun formatForTypeName(typeName: String?): String {
         return when (typeName) {
             null -> "%d"
             "Str" -> "%s"
@@ -2310,7 +2134,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * [tryEmitCollectionMethod]. Used for print-format selection, where the
      * user-class method table has nothing to say.
      */
-    private fun stdlibMethodReturnType(
+    internal fun stdlibMethodReturnType(
         recvType: String?,
         methodName: String?,
         typeArgs: List<String>
@@ -2376,7 +2200,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
 
-    private fun emitPrintCall(rawName: String, args: List<Expr>) {
+    internal fun emitPrintCall(rawName: String, args: List<Expr>) {
         includeForIntrinsic(rawName)
         val canonical = rawName.removePrefix("@").trim('_').lowercase()
         // Kira's @trace is line-oriented in practice; treat it like println.
@@ -2407,123 +2231,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     override fun visitFunctionCallExpr(functionCallExpr: FunctionCallExpr) {
-        if (HalfOpenSyntax.isEither(functionCallExpr)) {
-            throw UnsupportedConstruct(functionCallExpr, "`until` or `indices` (removed: a range is `a..b`)", targetName)
-        }
-        guardNewCallForms(functionCallExpr)
-        val nameExpr = functionCallExpr.name
-        // Method call: receiver.method(args) -> Class_method(&receiver, args)
-        // or Arr/Map runtime helpers for magic collection types.
-        if (nameExpr is MemberAccessExpr) {
-            val methodName = (nameExpr.member as? Identifier)?.value ?: "_anon"
-            val recvType = receiverTypeOf(nameExpr.origin)
-            if (recvType != null && compilationUnit.isBodiedMagicMember(recvType, methodName)) {
-                throw UnsupportedConstruct(functionCallExpr, "a method written in Kira on the magic type '$recvType' ('$methodName')", targetName)
-            }
-            val traitSig = if (recvType != null && recvType in traitNames) {
-                traitMethodSigs[recvType]?.firstOrNull { it.name == methodName }
-            } else {
-                null
-            }
-            val mangled = resolveMethodMangled(methodName, recvType)
-            // Named arguments bind to the resolved callee's parameter names;
-            // a stdlib collection method has none, so names are refused there.
-            val args = boundArguments(
-                functionCallExpr,
-                methodName,
-                traitSig?.paramNames ?: mangled?.let { methodParamNames[it] }
-            )
-            if (tryEmitCollectionMethod(methodName, nameExpr.origin, args)) {
-                return
-            }
-            // Trait dispatch: recv.vtable->method(recv.data, args)
-            if (traitSig != null) {
-                nameExpr.origin.accept(this)
-                buffer.append(".vtable->")
-                buffer.append(methodName)
-                buffer.append("(")
-                nameExpr.origin.accept(this)
-                buffer.append(".data")
-                args.forEach { arg ->
-                    buffer.append(", ")
-                    arg.accept(this)
-                }
-                buffer.append(")")
-                return
-            }
-            val target = mangled ?: methodName
-            buffer.append(target)
-            buffer.append("(")
-            if (recvType != null && userClassNames.contains(recvType)) {
-                // ARC class receiver is already a heap pointer.
-                nameExpr.origin.accept(this)
-            } else {
-                // Value/struct receiver: pass by address for mutable field access.
-                buffer.append("&")
-                nameExpr.origin.accept(this)
-            }
-            val paramTypes = methodParamTypes[target]
-            args.forEachIndexed { i, arg ->
-                buffer.append(", ")
-                emitCoercedTraitValue(arg, paramTypes?.getOrNull(i) ?: "Any")
-            }
-            buffer.append(")")
-            return
-        }
-
-        val rawName = functionLikeName(nameExpr)
-        if (isPrintLike(rawName)) {
-            emitPrintCall(rawName, boundArguments(functionCallExpr, rawName, null))
-            return
-        }
-        // Bare method call inside a class method: `methodName(args)` → `Class_method(this, args)`
-        val currentMethodMangled = tryResolveAsCurrentMethod(rawName)
-        if (currentMethodMangled != null) {
-            val args = boundArguments(functionCallExpr, rawName, methodParamNames[currentMethodMangled])
-            buffer.append(currentMethodMangled)
-            buffer.append("(this")
-            val paramTypes = methodParamTypes[currentMethodMangled]
-            args.forEachIndexed { index, arg ->
-                buffer.append(", ")
-                emitCoercedTraitValue(arg, paramTypes?.getOrNull(index) ?: "Any")
-            }
-            buffer.append(")")
-            return
-        }
-        // A function in the caller's scope (its module's own, or a `pub` one
-        // of a module it `use`s) shadows the ambient magic name of the same
-        // spelling: a user `fx ceil` is not libc's, so it is called as itself
-        // and never resolved through the binding table. A function some other
-        // module declares is out of scope, and the magic name stands. The
-        // user's function is called by its C name (`floor_user` when its
-        // Kira name is a C symbol the table lowers to), so the call never
-        // reaches libc's symbol of the same spelling.
-        val declaredHere = !isExternFunction(rawName) && functionScopes.resolves(callerModuleUri, rawName)
-        if (!declaredHere) {
-            includeForIntrinsic(rawName)
-        }
-        val functionName = when {
-            isExternFunction(rawName) -> externCName(rawName)
-            functionCallExpr.typeArguments.isNotEmpty() -> {
-                val typeArgNames = functionCallExpr.typeArguments.map { resolveKiraTypeName(it) }
-                specializedName(if (declaredHere) rawName else mapIntrinsicName(rawName), typeArgNames)
-            }
-            declaredHere -> userFunctionCName(rawName)
-            else -> mapIntrinsicName(rawName)
-        }
-        val args = boundArguments(
-            functionCallExpr,
-            rawName,
-            functionParamNames[rawName] ?: functionParamNames[functionName]
-        )
-        buffer.append(functionName)
-        buffer.append("(")
-        val paramTypes = functionParamTypes[rawName] ?: functionParamTypes[functionName]
-        args.forEachIndexed { index, arg ->
-            if (index > 0) buffer.append(", ")
-            emitCoercedTraitValue(arg, paramTypes?.getOrNull(index) ?: "Any")
-        }
-        buffer.append(")")
+        emitFunctionCallExpr(functionCallExpr)
     }
 
     /**
@@ -2532,7 +2240,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * resolve) is refused: the semantic analyzer reports the same case as a
      * diagnostic, so this only fires when analysis was skipped.
      */
-    private fun boundArguments(call: FunctionCallExpr, calleeName: String, parameterNames: List<String>?): List<Expr> {
+    internal fun boundArguments(call: FunctionCallExpr, calleeName: String, parameterNames: List<String>?): List<Expr> {
         return when (val binding = NamedArguments.bind(call, calleeName, parameterNames)) {
             is NamedArguments.Binding.Ordered -> binding.arguments
             is NamedArguments.Binding.Unbound -> throw IllegalStateException(binding.message)
@@ -2540,213 +2248,49 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     override fun visitIntrinsicExpr(intrinsicExpr: IntrinsicExpr) {
-        val rawName = intrinsicExpr.intrinsicKey.name
-        val args = intrinsicExpr.parameters ?: emptyList()
-        if (rawName == "_static_assert") {
-            throw UnsupportedConstruct(intrinsicExpr, "@_static_assert", targetName)
-        }
-        if (isPrintLike(rawName)) {
-            emitPrintCall(rawName, args)
-            return
-        }
-        includeForIntrinsic(rawName)
-        val mappedName = mapIntrinsicName(rawName)
-        if (intrinsicExpr.parameters == null) {
-            buffer.append(mappedName)
-            return
-        }
-        buffer.append(mappedName)
-        buffer.append("(")
-        args.forEachIndexed { idx, expr ->
-            if (idx > 0) buffer.append(", ")
-            expr.accept(this)
-        }
-        buffer.append(")")
+        emitIntrinsicExpr(intrinsicExpr)
     }
 
     override fun visitCompoundAssignmentExpr(compoundAssignmentExpr: CompoundAssignmentExpr) {
-        val opName = OperatorIntrinsics.binaryName(compoundAssignmentExpr.operator)
-        // a += b on a non-primitive becomes a = op_add(a, b). The call result
-        // is a fresh +1 (owned); storeInto keeps class-typed stores on ARC.
-        if (opName != null && isKnownNonPrimitive(compoundAssignmentExpr.left)) {
-            val target = compoundAssignmentExpr.left
-            storeInto(target, owned = true) {
-                emitOperatorCall(opName, listOf(target, compoundAssignmentExpr.right))
-            }
-            return
-        }
-        if (compoundAssignmentExpr.operator == BinaryOp.USHR) {
-            compoundAssignmentExpr.left.accept(this)
-            buffer.append(" = ")
-            emitLogicalShiftRight(compoundAssignmentExpr.left, compoundAssignmentExpr.right)
-            return
-        }
-        compoundAssignmentExpr.left.accept(this)
-        buffer.append(" ${binaryOpSymbol(compoundAssignmentExpr.operator)}= ")
-        compoundAssignmentExpr.right.accept(this)
+        emitCompoundAssignmentExpr(compoundAssignmentExpr)
     }
 
     override fun visitFunctionParameterExpr(functionDeclParameterExpr: FunctionDeclParameterExpr) {
-        functionDeclParameterExpr.typeSpecifier.accept(this)
-        buffer.append(" ")
-        functionDeclParameterExpr.name.accept(this)
+        emitFunctionParameterExpr(functionDeclParameterExpr)
     }
 
     override fun visitMemberAccessExpr(memberAccessExpr: MemberAccessExpr) {
-        val origin = memberAccessExpr.origin
-        val member = memberAccessExpr.member
-        origin.accept(this)
-        // ARC user classes are heap pointers: member access uses "->".
-        // Magic collections / value types stay on ".".
-        val originType = receiverTypeOf(origin)
-        buffer.append(if (originType != null && userClassNames.contains(originType)) "->" else ".")
-        val prev = suppressThisRewrite
-        suppressThisRewrite = true
-        member.accept(this)
-        suppressThisRewrite = prev
+        emitMemberAccessExpr(memberAccessExpr)
     }
 
     override fun visitIdentifier(identifier: Identifier) {
-        val name = identifier.value
-        // Inside a method body, bare field names become this->field.
-        // Skip when we are already emitting the member side of a MemberAccess
-        // (nested.field must stay ".field", not ".this->field").
-        val cls = currentMethodClass
-        if (cls != null &&
-            !suppressThisRewrite &&
-            fieldTypes.containsKey(name) &&
-            !knownValueTypes.containsKey(name)
-        ) {
-            buffer.append("this->")
-            buffer.append(cName(name))
-            return
-        }
-        buffer.append(cName(name))
+        emitIdentifier(identifier)
     }
 
 
     override fun visitRangeExpr(rangeExpr: RangeExpr) {
-        // A while-in loop's own range never reaches here; any other is a Range value.
-        throw UnsupportedConstruct(rangeExpr, "a range as a value (a..b outside a while-in loop's head)", targetName)
+        emitRangeExpr(rangeExpr)
     }
 
     override fun visitArrayIndexExpr(arrayIndexExpr: ArrayIndexExpr) {
-        // Containers store 64-bit slots; the read unslots to the declared
-        // element type (Arr<Str> -> Str, Arr<Pet> -> Pet*). It used to be
-        // Arr_get_i32 whatever the element type, which truncated pointers.
-        val origin = arrayIndexExpr.originExpr
-        val elem = receiverTypeArgs(origin).firstOrNull()
-        if (receiverTypeOf(origin) == "List") {
-            // List_get takes the list by pointer.
-            emitSlotOut(elem) {
-                buffer.append("List_get(&")
-                origin.accept(this)
-                buffer.append(", ")
-                arrayIndexExpr.indexExpr.accept(this)
-                buffer.append(")")
-            }
-            return
-        }
-        if (elem == null) {
-            // Element type unknown (untyped receiver): keep the Int32 read.
-            buffer.append("Arr_get_i32(")
-            origin.accept(this)
-            buffer.append(", ")
-            arrayIndexExpr.indexExpr.accept(this)
-            buffer.append(")")
-            return
-        }
-        emitSlotOut(elem) {
-            buffer.append("Arr_get(")
-            origin.accept(this)
-            buffer.append(", ")
-            arrayIndexExpr.indexExpr.accept(this)
-            buffer.append(")")
-        }
+        emitArrayIndexExpr(arrayIndexExpr)
     }
 
     override fun visitThrowExpr(throwExpr: ThrowExpr) {
-        buffer.append("abort()")
+        emitThrowExpr(throwExpr)
     }
 
     override fun visitTryExpr(tryExpr: TryExpr) {
-        // Stage 3's try value is a new form on this node: refused, never lowered as a statement.
-        if (tryExpr.isValue) throw UnsupportedConstruct(tryExpr, "a try used as a value", targetName)
-        appendIndentedLine("/* try/on: baseline backend lowers try-block only */")
-        tryExpr.tryBlock.forEach { it.accept(this) }
+        emitTryExpr(tryExpr)
     }
 
     override fun visitObjectInitExpr(objectInitExpr: ObjectInitExpr) {
-        // A primitive's block is its one value (typed as `x: T { value }` is); a user type of that name is built as any class.
-        if (objectInitExpr is PrimInitExpr && !userClassNames.contains(typeNameOf(objectInitExpr.typeName))) {
-            objectInitExpr.value.accept(this)
-            return
-        }
-        if (objectInitExpr.namedArgs.isNotEmpty()) {
-            throw UnsupportedConstruct(objectInitExpr, "named construction 'T { field = value }'", targetName)
-        }
-        val baseName = baseTypeNameOf(objectInitExpr.typeName)
-        val typeName = typeNameOf(objectInitExpr.typeName)
-        // User classes (concrete + specialized) construct via ARC factory: Class_new(...)
-        if (userClassNames.contains(typeName) || genericClassTemplates.containsKey(baseName)) {
-            val fieldTypes = userClassFields[typeName].orEmpty()
-            buffer.append(typeName)
-            buffer.append("_new(")
-            objectInitExpr.positionalArgs.forEachIndexed { i, arg ->
-                if (i > 0) buffer.append(", ")
-                // A field takes ownership of what it holds, so each class-typed
-                // argument must arrive with a +1. Fresh temporaries already have
-                // one; a borrowed local needs a retain first.
-                val fieldType = fieldTypes.getOrNull(i)?.second
-                if (fieldType != null && userClassNames.contains(fieldType) && isBorrowedRef(arg)) {
-                    buffer.append("(")
-                    buffer.append(mapTypeName(fieldType))
-                    buffer.append(")kira_rc_retained(")
-                    arg.accept(this)
-                    buffer.append(")")
-                } else {
-                    arg.accept(this)
-                }
-            }
-            buffer.append(")")
-            return
-        }
-        // Empty container constructors use runtime helpers.
-        if (objectInitExpr.positionalArgs.isEmpty()) {
-            when (baseName) {
-                "Map" -> {
-                    // Key kind decides hashing/equality: Str keys compare by content.
-                    val keyType = objectInitExpr.typeName.children.firstOrNull()?.let { resolveKiraTypeName(it) }
-                    buffer.append(if (isStrType(keyType)) "Map_new_s()" else "Map_new_i()")
-                    return
-                }
-                "Arr" -> {
-                    buffer.append("Arr_empty()")
-                    return
-                }
-                "List", "Set", "Stack", "Queue", "Deque" -> {
-                    buffer.append("${baseName}_new()")
-                    return
-                }
-            }
-        }
-        buffer.append("(")
-        buffer.append(mapTypeName(typeName))
-        buffer.append(") { ")
-        objectInitExpr.positionalArgs.forEachIndexed { i, arg ->
-            if (i > 0) buffer.append(", ")
-            arg.accept(this)
-        }
-        buffer.append(" }")
+        emitObjectInitExpr(objectInitExpr)
     }
 
 
     override fun visitTypeCastExpr(typeCastExpr: TypeCastExpr) {
-        buffer.append("((")
-        typeCastExpr.type.accept(this)
-        buffer.append(") ")
-        typeCastExpr.value.accept(this)
-        buffer.append(")")
+        emitTypeCastExpr(typeCastExpr)
     }
 
 
@@ -2754,21 +2298,11 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
 
     override fun visitIntegerLiteral(integerLiteral: IntegerLiteral) {
-        // C has no literal for the most negative 64-bit value: the digits
-        // overflow before the unary minus applies. Spell it the way limits.h
-        // does. Every other value is a plain decimal constant, which C types
-        // as int / long / long long as needed.
-        if (integerLiteral.value == Long.MIN_VALUE) {
-            buffer.append("(-9223372036854775807LL - 1)")
-            return
-        }
-        buffer.append(integerLiteral.value)
+        emitIntegerLiteral(integerLiteral)
     }
 
     override fun visitStringLiteral(stringLiteral: StringLiteral) {
-        buffer.append("\"")
-        buffer.append(escapeCString(stringLiteral.value))
-        buffer.append("\"")
+        emitStringLiteral(stringLiteral)
     }
 
     /**
@@ -2776,7 +2310,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * characters use three-digit octal so a following digit cannot extend
      * the escape (as it would with `\x`).
      */
-    private fun escapeCString(value: String): String {
+    internal fun escapeCString(value: String): String {
         val sb = StringBuilder(value.length + 8)
         value.forEach { c ->
             when (c) {
@@ -2800,325 +2334,28 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
 
     override fun visitFunctionDefExpr(functionDefExpr: FunctionDefExpr) {
-        buffer.append("/* function literal */")
+        emitFunctionDefExpr(functionDefExpr)
     }
 
     override fun visitBuilderExpr(builderExpr: BuilderExpr) {
-        if (builderExpr.kind == Builder.SET || builderExpr.kind == Builder.MAP) {
-            throw UnsupportedConstruct(builderExpr, "@${builderExpr.kind.intrinsic}", targetName)
-        }
-        // Compound-literal backed Arr view over KiraSlot elements. Lifetime is
-        // the enclosing block: fine for locals and immediate call arguments.
-        val n = builderExpr.elements.size
-        if (n == 0) {
-            // (KiraSlot[]){ } is a GCC extension with zero size; prefer the helper.
-            buffer.append("Arr_empty()")
-            return
-        }
-        val elem = pendingArrayElementType
-        buffer.append("Arr_lit((KiraSlot[]){ ")
-        builderExpr.elements.forEachIndexed { i, expr ->
-            if (i > 0) buffer.append(", ")
-            // Integer literals already widen to KiraSlot; only pointers need the cast.
-            if (isPointerSlotType(elem)) emitSlotIn(elem, expr) else expr.accept(this)
-        }
-        buffer.append(" }, ")
-        buffer.append(n)
-        buffer.append(")")
+        emitBuilderExpr(builderExpr)
     }
 
 
     override fun visitType(type: Type) {
-        buffer.append(mapTypeName(typeNameOf(type)))
+        emitType(type)
     }
 
     override fun visitVariableDecl(variableDecl: VariableDecl) {
-        if (isMagicDecl(variableDecl)) {
-            return
-        }
-        userSymbols.add(cName(variableDecl.name.value))
-        val typeName = typeNameOf(variableDecl.type)
-        recordContainerTypeArgs(variableDecl.name.value, typeName, variableDecl.type)
-        if (emittingClassMembers) {
-            fieldTypes[variableDecl.name.value] = typeName
-            // Field only: no initializer inside struct
-            appendIndented("")
-            variableDecl.type.accept(this)
-            buffer.append(" ")
-            // Field names must not go through this-> rewriting
-            buffer.append(cName(variableDecl.name.value))
-            buffer.appendLine(";")
-            return
-        }
-        knownValueTypes[variableDecl.name.value] = typeName
-        // Track locals needing scope-end cleanup: class references (refcounted)
-        // and containers (own a heap buffer).
-        if (userClassNames.contains(typeName) || typeName in disposableContainers) {
-            registerArcLocal(variableDecl.name.value, typeName)
-        }
-        appendIndented("")
-        variableDecl.type.accept(this)
-        buffer.append(" ")
-        variableDecl.name.accept(this)
-        if (variableDecl.value != null) {
-            buffer.append(" = ")
-            // Empty Map/Arr typed locals with missing/empty init
-            val value = variableDecl.value!!
-            // Let an Arr literal see its declared element type so pointer
-            // elements (Arr<Str>) get slot-cast instead of truncated.
-            val previousElem = pendingArrayElementType
-            pendingArrayElementType = containerTypeArgs[variableDecl.name.value]?.firstOrNull()
-            if (value is ObjectInitExpr && value.positionalArgs.isEmpty() && isCollectionType(typeName)) {
-                value.accept(this)
-            } else if (typeName == "Maybe" && !isMaybeTyped(value)) {
-                // `p: Maybe<Pet> { null }` -> Maybe_none(); any other value is
-                // wrapped as present. Maybe is the only nullable shape.
-                emitMaybeCoercion(value, containerTypeArgs[variableDecl.name.value]?.firstOrNull())
-            } else {
-                emitCoercedTraitValue(value, typeName)
-            }
-            pendingArrayElementType = previousElem
-            // `b: Pet { a }` copies a reference we do not own; without a retain
-            // both names would release the same object.
-            if (userClassNames.contains(typeName) && isBorrowedRef(value)) {
-                buffer.appendLine(";")
-                appendIndented("kira_rc_retain(")
-                variableDecl.name.accept(this)
-                buffer.append(")")
-            }
-        } else if (isCollectionType(typeName)) {
-            buffer.append(" = ")
-            when (typeName) {
-                "Map" -> buffer.append("Map_new_i()")
-                "Arr" -> buffer.append("Arr_empty()")
-                "Maybe" -> buffer.append("Maybe_none()")
-                "Result" -> buffer.append("Result_err(0)")
-                else -> buffer.append("${typeName}_new()")
-            }
-        } else if (userClassNames.contains(typeName)) {
-            // Uninitialized class-typed local: null-init so scope-end release is safe.
-            buffer.append(" = null")
-        }
-        buffer.appendLine(";")
+        emitVariableDecl(variableDecl)
     }
 
     override fun visitFunctionDecl(functionDecl: FunctionDecl) {
-        if (isMagicDecl(functionDecl)) {
-            return
-        }
-        enterModuleOf(functionDecl)
-        // Generic templates are monomorphized separately; skip the template body.
-        if (isGenericFunction(functionDecl)) {
-            return
-        }
-        // Methods inside classes: skip body emission in baseline (no vtable yet)
-        if (emittingClassMembers) {
-            return
-        }
-
-        val kiraName = functionLikeName(functionDecl.name)
-        // @_extern stubs: prototype only (already emitted); never emit a body.
-        if (isExternFunction(kiraName)) {
-            knownValueTypes[kiraName] = typeNameOf(functionDecl.def.returnTypeSpecifier)
-            return
-        }
-        val functionName = userFunctionCName(kiraName)
-        val returnTypeName = typeNameOf(functionDecl.def.returnTypeSpecifier)
-        val returnsVoid = returnTypeName == "Void"
-        knownValueTypes[kiraName] = returnTypeName
-        knownValueTypes[functionName] = returnTypeName
-        userSymbols.add(functionName)
-        functionDecl.def.parameters.forEach { userSymbols.add(it.name.value) }
-
-        // Parameters are visible for print-format heuristics inside the body.
-        functionDecl.def.parameters.forEach { param ->
-            val paramType = typeNameOf(param.typeSpecifier)
-            knownValueTypes[param.name.value] = paramType
-            recordContainerTypeArgs(param.name.value, paramType, param.typeSpecifier)
-        }
-
-        appendIndented("")
-        if (functionName == "main" && returnsVoid) {
-            // Host entry: Int32 main(Void) per Jack guide
-            buffer.append("Int32")
-        } else {
-            functionDecl.def.returnTypeSpecifier.accept(this)
-        }
-        buffer.append(" ")
-        buffer.append(functionName)
-        buffer.append("(")
-        if (functionDecl.def.parameters.isEmpty()) {
-            buffer.append("Void")
-        } else {
-            functionDecl.def.parameters.forEachIndexed { idx, parameter ->
-                if (idx > 0) buffer.append(", ")
-                parameter.accept(this)
-            }
-        }
-        buffer.append(")")
-        if (functionDecl.def.body == null) {
-            buffer.appendLine(";")
-            return
-        }
-        buffer.appendLine()
-        appendIndentedLine("{")
-        indentLevel++
-        pushArcScope()
-        val savedReturnType = currentReturnType
-        currentReturnType = returnTypeName
-        val savedHostMain = inHostMain
-        inHostMain = functionName == "main" && returnsVoid
-        functionDecl.def.body!!.forEach { it.accept(this) }
-        inHostMain = savedHostMain
-        currentReturnType = savedReturnType
-        // Fall-through path: an explicit `return` already emitted its own
-        // releases, so this only covers reaching the closing brace.
-        val bodyTerminated = endsWithReturn(functionDecl.def.body)
-        if (functionName == "main" && returnsVoid) {
-            popArcScope(terminated = bodyTerminated)
-            appendIndentedLine("return 0;")
-        } else {
-            popArcScope(terminated = bodyTerminated)
-        }
-        indentLevel--
-        appendIndentedLine("}")
+        emitFunctionDecl(functionDecl)
     }
 
     override fun visitClassDecl(classDecl: ClassDecl) {
-        if (classDecl.initially != null) {
-            throw UnsupportedConstruct(classDecl, "a class with an 'initially' block", targetName)
-        }
-        if (isMagicDecl(classDecl)) {
-            return
-        }
-        enterModuleOf(classDecl)
-        // Generic class templates are monomorphized into specialized structs.
-        if (isGenericClass(classDecl)) {
-            return
-        }
-        // @_opaque foreign types: incomplete struct only (no Kira fields/ARC).
-        if (isOpaqueTypeName(baseTypeNameOf(classDecl.name))) {
-            return
-        }
-        val className = typeNameOf(classDecl.name)
-        val fields = classDecl.members.filterIsInstance<VariableDecl>()
-        val methods = classDecl.members.filterIsInstance<FunctionDecl>()
-        userSymbols.add(className)
-
-        // Forward decl already emitted `typedef struct Class Class;`.
-        // Define the body with a tagged struct so the typedef alias completes.
-        appendIndented("struct ")
-        buffer.append(className)
-        buffer.appendLine()
-        appendIndentedLine("{")
-        indentLevel++
-        if (fields.isEmpty()) {
-            // Empty struct: one unused char to stay standard-compliant
-            appendIndentedLine("Utf8 _empty;")
-        } else {
-            emittingClassMembers = true
-            fields.forEach { it.accept(this) }
-            emittingClassMembers = false
-        }
-        indentLevel--
-        appendIndentedLine("};")
-        buffer.appendLine()
-
-        // Lower methods as free functions: Ret Class_method(Class* this, ...)
-        methods.forEach { method ->
-            if (method.isStub()) return@forEach
-            val methodName = functionLikeName(method.name)
-            val returnTypeName = typeNameOf(method.def.returnTypeSpecifier)
-            val mangled = registerMethod(
-                className,
-                methodName,
-                returnTypeName,
-                method.def.parameters.map { typeNameOf(it.typeSpecifier) },
-                method.def.parameters.map { it.name.value },
-            )
-            userSymbols.add(methodName)
-            method.def.parameters.forEach { userSymbols.add(it.name.value) }
-
-            appendIndented("")
-            buffer.append(mapTypeName(returnTypeName))
-            buffer.append(" ")
-            buffer.append(mangled)
-            buffer.append("(")
-            buffer.append(className)
-            buffer.append("* this")
-            method.def.parameters.forEach { param ->
-                buffer.append(", ")
-                param.accept(this)
-            }
-            buffer.appendLine(")")
-            appendIndentedLine("{")
-            indentLevel++
-            // Parameters are locals for this body
-            method.def.parameters.forEach { param ->
-                knownValueTypes[param.name.value] = typeNameOf(param.typeSpecifier)
-            }
-            pushArcScope()
-            currentMethodClass = className
-            val savedReturnType = currentReturnType
-            currentReturnType = returnTypeName
-            method.def.body?.forEach { it.accept(this) }
-            currentReturnType = savedReturnType
-            currentMethodClass = null
-            popArcScope(terminated = endsWithReturn(method.def.body))
-            // Drop param locals so they don't leak
-            method.def.parameters.forEach { param ->
-                knownValueTypes.remove(param.name.value)
-            }
-            indentLevel--
-            appendIndentedLine("}")
-            buffer.appendLine()
-        }
-
-        // ARC factory: Class_new(field args...) -> heap-allocated Class* with RC=1
-        if (!fields.isEmpty()) {
-            userSymbols.add("${className}_new")
-            userSymbols.add("${className}_finalize")
-            emitClassFinalizer(
-                className,
-                fields.filter { userClassNames.contains(typeNameOf(it.type)) }.map { cName(it.name.value) }
-            )
-            appendIndented("simple ")
-            buffer.append(mapTypeName(className))
-            buffer.append(" ")
-            buffer.append(className)
-            buffer.append("_new(")
-            fields.forEachIndexed { i, field ->
-                if (i > 0) buffer.append(", ")
-                buffer.append(mapTypeName(typeNameOf(field.type)))
-                buffer.append(" ")
-                buffer.append(cName(field.name.value))
-            }
-            buffer.appendLine(")")
-            appendIndentedLine("{")
-            indentLevel++
-            val owned = fields.filter { userClassNames.contains(typeNameOf(it.type)) }
-                .map { cName(it.name.value) }
-            appendIndented("")
-            buffer.append(mapTypeName(className))
-            buffer.append(" self = (")
-            buffer.append(className)
-            buffer.append("*)kira_rc_alloc_with(sizeof(")
-            buffer.append(className)
-            buffer.append("), ")
-            buffer.append(if (owned.isEmpty()) "null" else "${className}_finalize")
-            buffer.appendLine(");")
-            fields.forEach { field ->
-                appendIndented("self->")
-                buffer.append(cName(field.name.value))
-                buffer.append(" = ")
-                buffer.append(cName(field.name.value))
-                buffer.appendLine(";")
-            }
-            appendIndentedLine("return self;")
-            indentLevel--
-            appendIndentedLine("}")
-            buffer.appendLine()
-        }
+        emitClassDecl(classDecl)
     }
 
     /**
@@ -3128,7 +2365,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * Constructor arguments arrive borrowed, so the factory retains each owned
      * field; the finalizer releases them when the owner's count hits zero.
      */
-    private fun emitClassFinalizer(cName: String, ownedFields: List<String>): String {
+    internal fun emitClassFinalizer(cName: String, ownedFields: List<String>): String {
         if (ownedFields.isEmpty()) return "null"
         appendIndented("static Void ")
         buffer.append(cName)
@@ -3152,29 +2389,14 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     override fun visitModuleDecl(moduleDecl: ModuleDecl) {
-        currentModuleUri = moduleDecl.uri.value
-        appendIndentedLine("/* module ${moduleDecl.uri.value} */")
+        emitModuleDecl(moduleDecl)
     }
 
     override fun visitTraitDecl(traitDecl: TraitDecl) {
-        // Traits are lowered structurally in emitTraitStructs / emitTraitTables.
-        // Nothing to emit at the statement site.
+        emitTraitDecl(traitDecl)
     }
 
     override fun visitTypeAliasDecl(typeAliasDecl: TypeAliasDecl) {
-        if (isMagicDecl(typeAliasDecl)) {
-            return
-        }
-        appendIndented("typedef ")
-        typeAliasDecl.target.accept(this)
-        buffer.append(" ")
-        when (val id = typeAliasDecl.alias.identifier) {
-            is Identifier -> {
-                userSymbols.add(id.value)
-                buffer.append(id.value)
-            }
-            else -> typeAliasDecl.alias.accept(this)
-        }
-        buffer.appendLine(";")
+        emitTypeAliasDecl(typeAliasDecl)
     }
 }
