@@ -2,20 +2,17 @@ package net.exoad.kira.compiler.backend.codegen.js
 
 import net.exoad.kira.Public
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.diagnostics.Diagnostics
 import net.exoad.kira.compiler.backend.codegen.HalfOpenSyntax
 import net.exoad.kira.compiler.backend.codegen.KiraCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.MinifyLanguage
 import net.exoad.kira.compiler.backend.codegen.ModuleFunctionScopes
 import net.exoad.kira.compiler.backend.codegen.OutputMinifier
 import net.exoad.kira.compiler.backend.codegen.StdlibLayout
-import net.exoad.kira.compiler.backend.targets.GeneratedProvider
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.compiler.analysis.types.Builtins
 import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.*
 import net.exoad.kira.compiler.frontend.parser.ast.elements.BinaryOp
-import net.exoad.kira.compiler.frontend.parser.ast.elements.ConstTypeArg
 import net.exoad.kira.compiler.frontend.parser.ast.elements.Identifier
 import net.exoad.kira.compiler.frontend.parser.ast.elements.Modifier
 import net.exoad.kira.compiler.frontend.parser.ast.elements.Type
@@ -25,8 +22,6 @@ import net.exoad.kira.compiler.frontend.parser.ast.literals.*
 import net.exoad.kira.compiler.frontend.parser.ast.statements.*
 import net.exoad.kira.core.NamedArguments
 import net.exoad.kira.core.OperatorIntrinsics
-import net.exoad.kira.core.intrinsics.MagicIntrinsic
-import net.exoad.kira.source.SourceContext
 import java.io.File
 import java.nio.file.Files
 
@@ -91,6 +86,9 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         }
     }
 
+    override val targetName = "JS"
+    override val defaultOutput: String = DEFAULT_OUTPUT
+
     private val buffer = StringBuilder()
     /**
      * User-declared identifiers the minifier may rename in the emitted user
@@ -98,10 +96,6 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
      * leaves it readable, never breaks the build.
      */
     private val userSymbols = linkedSetOf<String>()
-    private val discoveredMagicTypes by lazy {
-        compilationUnit.collectIntrinsicMarkedTypeNames(MagicIntrinsic.name) +
-            compilationUnit.allMagicTypes()
-    }
     private val opaqueTypes by lazy {
         compilationUnit.collectIntrinsicMarkedTypeNames("_opaque") +
             compilationUnit.allOpaqueTypes()
@@ -221,146 +215,8 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         }
     }
 
-    /**
-     * One-shot emit of the whole compilation unit into [outputPath].
-     *
-     * By default the user layer (everything after the runtime prelude) is
-     * minified and obfuscated via [OutputMinifier]; the prelude stays
-     * byte-identical and readable. `GeneratedProvider.minifyOutput = false`
-     * (the `--readable` CLI flag, or `minify = false`) restores the
-     * pretty formatting.
-     */
-    fun generate(outputPath: String = DEFAULT_OUTPUT): String {
-        clean()
-        val source = try {
-            buildTranslationUnitOrFail()
-        } catch (e: UnsupportedConstruct) {
-            reportUnsupported(e)
-        }
-        val written = if (GeneratedProvider.minifyOutput) minifyWritten(source) else source
-        File(outputPath).writeText(written)
-        return written
-    }
-
-    // --- the AST contract (design 2.4): this backend fails loudly ---------------
-
-    private val TARGET_NAME = "JS"
-
-    /** [buildTranslationUnit], with every [UnsupportedConstruct] naming this target. */
-    private fun buildTranslationUnitOrFail(): String {
-        try {
-            return buildTranslationUnit()
-        } catch (e: UnsupportedConstruct) {
-            throw e.withTarget(TARGET_NAME)
-        }
-    }
-
-    /**
-     * A construct this backend cannot lower surfaces as a compiler diagnostic
-     * that names the construct and the target, and the compiler exits 1. The
-     * CLI does not catch backend exceptions, and a stack trace is not a
-     * diagnostic; tests use [emitToString], which lets the exception through.
-     */
-    private fun reportUnsupported(e: UnsupportedConstruct): Nothing {
-        val where = compilationUnit.allSources().firstNotNullOfOrNull { source ->
-            runCatching { source.astOrigins[e.node] }.getOrNull()
-                ?.let { "${source.file}:${it.lineNumber}:${it.column}" }
-        }
-        Diagnostics.Logging.warn(
-            "Kira",
-            "\n-- Diagnostic Report: ${e.message}${where?.let { " (at $it)" } ?: ""}\n" +
-                "   Compile this program with --target cpp, or rewrite the construct for the $TARGET_NAME backend."
-        )
-        kotlin.system.exitProcess(1)
-    }
-
-    /**
-     * Every function or method that declares a default parameter value, by
-     * simple name (the resolution named arguments use), with its parameter
-     * list. This backend has no default lowering, so a call that leaves such
-     * a parameter out cannot be emitted.
-     */
-    private val defaultedSignatures: Map<String, List<List<FunctionDeclParameterExpr>>> by lazy {
-        val out = mutableMapOf<String, MutableList<List<FunctionDeclParameterExpr>>>()
-        fun record(decl: FunctionDecl) {
-            if (decl.def.parameters.none { it.defaultValue != null }) return
-            out.getOrPut(functionLikeName(decl.name)) { mutableListOf() }
-                .add(decl.def.parameters)
-        }
-        compilationUnit.allSources().forEach { source ->
-            source.ast.statements.forEach { stmt ->
-                when (val expr = (stmt as? Statement)?.expr ?: stmt) {
-                    is FunctionDecl -> record(expr)
-                    is ClassDecl -> expr.members.filterIsInstance<FunctionDecl>().forEach(::record)
-                    is StructDecl -> expr.members.filterIsInstance<FunctionDecl>().forEach(::record)
-                    is TraitDecl -> expr.members.forEach(::record)
-                    else -> {}
-                }
-            }
-        }
-        out
-    }
-
-    /** The call-site forms of design 2.4 this backend refuses: `mut` arguments and omitted defaults. */
-    private fun guardNewCallForms(call: FunctionCallExpr) {
-        if (call.positionalParameters.any { it.isMut } || call.namedParameters.any { it.isMut }) {
-            throw UnsupportedConstruct(call, "a call-site 'mut' argument", TARGET_NAME)
-        }
-        val callee = when (val name = call.name) {
-            is MemberAccessExpr -> (name.member as? Identifier)?.value ?: return
-            else -> functionLikeName(name)
-        }
-        val signatures = defaultedSignatures[callee] ?: return
-        val omitted = signatures.firstNotNullOfOrNull { params -> omittedDefault(call, params) } ?: return
-        throw UnsupportedConstruct(
-            call,
-            "a call to '$callee' that omits a default-valued parameter ('$omitted')",
-            TARGET_NAME
-        )
-    }
-
-    /**
-     * The first default-valued parameter of [params] that [call] leaves
-     * without an argument, or null. Slots fill the way [NamedArguments.bind]
-     * fills them: positional arguments take the leading parameters and a
-     * named argument takes the one it names, so a skipped middle default
-     * (`g(1, c = 3)` against `(a, b = 2, c = 3)`) is found as well as a
-     * trailing one. Measured before: only the trailing positions were
-     * inspected. A slot the call cannot bind at all (an unknown name, a
-     * missing required parameter) is the analyzer's diagnostic, not this one.
-     */
-    private fun omittedDefault(call: FunctionCallExpr, params: List<FunctionDeclParameterExpr>): String? {
-        val filled = BooleanArray(params.size)
-        for (index in call.positionalParameters.indices) {
-            if (index < params.size) filled[index] = true
-        }
-        for (named in call.namedParameters) {
-            val index = params.indexOfFirst { it.name.value == named.name.value }
-            if (index >= 0) filled[index] = true
-        }
-        return params.withIndex()
-            .firstOrNull { (index, param) -> !filled[index] && param.defaultValue != null }
-            ?.value?.name?.value
-    }
-
-    /**
-     * The type forms of design 2.4 this backend cannot lower: a const type
-     * argument (`Arr<UInt8, 32>`, D6) and `mut T` inside a Tuple's arguments
-     * (`Fx<T1<mut T>, Void>`, D24). Both used to lower silently to the
-     * erased base type, dropping the size and the mutability.
-     */
-    private fun guardNewTypeForms(type: Type) {
-        if (type is ConstTypeArg) {
-            throw UnsupportedConstruct(type, "a const type argument 'T<..., ${type.value.value}>'", TARGET_NAME)
-        }
-        if (type.isMutParam) {
-            throw UnsupportedConstruct(type, "'mut' in an Fx parameter type 'Tuple<mut T>'", TARGET_NAME)
-        }
-        type.children.forEach(::guardNewTypeForms)
-    }
-
     /** Minify + obfuscate the user layer, keeping the prelude untouched. */
-    private fun minifyWritten(source: String): String {
+    override fun minifyWritten(source: String): String {
         val marker = "// __KIRA_JS_PRELUDE_END__"
         val idx = source.lastIndexOf(marker)
         require(idx >= 0) { "JS prelude end marker not found in emitted source" }
@@ -385,13 +241,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         return userSymbols.toSet()
     }
 
-    /** Build JS text without writing a file (used by tests). */
-    fun emitToString(): String {
-        clean()
-        return buildTranslationUnitOrFail()
-    }
-
-    private fun buildTranslationUnit(): String {
+    override fun buildTranslationUnit(): String {
         // Layer 1 is the stdlib runtime, then Layer 2 is the user program.
         buffer.append(fetchTemplateFileContents().trimEnd())
         buffer.appendLine()
@@ -470,37 +320,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         }
     }
 
-    private fun shouldSkipSource(source: SourceContext): Boolean {
-        val uri = runCatching { source.getModuleUri() }.getOrNull() ?: return true
-        return uri == "kira:stl" || uri.startsWith("kira:")
-    }
-
-    /**
-     * True when a stdlib source carries real Kira code that must be emitted.
-     * `@_magic` declarations are typechecker-only signatures (the runtime
-     * prelude defines them); a stdlib module with non-magic function bodies
-     * is walked like user code so the real implementations ship in the output.
-     */
-    private fun hasEmittableStdlibFunctions(source: SourceContext): Boolean {
-        if (!shouldSkipSource(source)) return false
-        return source.ast.statements.any { stmt ->
-            val expr: Any? = when (stmt) {
-                is FunctionDecl -> stmt
-                is Statement -> stmt.expr
-                else -> null
-            }
-            expr is FunctionDecl && !isMagicDecl(expr)
-        }
-    }
-
-    /** Sources whose declarations may contribute to the emitted program. */
-    private fun emittableSources(): List<SourceContext> {
-        return compilationUnit.allSources().filter { source ->
-            !shouldSkipSource(source) || hasEmittableStdlibFunctions(source)
-        }
-    }
-
-    private fun isMagicDecl(decl: Decl): Boolean {
+    override fun isMagicDecl(decl: Decl): Boolean {
         if (declHasIntrinsic(decl, "_magic")) {
             return true
         }
@@ -524,26 +344,6 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         return name != null && discoveredMagicTypes.contains(name)
     }
 
-    /** True when [decl] is a top-level declaration of a `kira:*` stdlib source. */
-    private fun isStdlibDecl(decl: Decl): Boolean {
-        return compilationUnit.allSources().any { source ->
-            shouldSkipSource(source) && runCatching { source.ast.statements }.getOrNull()?.any { stmt ->
-                stmt === decl || (stmt is Statement && stmt.expr === decl)
-            } == true
-        }
-    }
-
-    private fun declHasIntrinsic(decl: Decl, intrinsicName: String): Boolean {
-        compilationUnit.allSources().forEach { source ->
-            val marks = runCatching { source.astIntrinsicMarked }.getOrNull() ?: return@forEach
-            val arr = marks[decl] ?: return@forEach
-            if (arr.any { it.name == intrinsicName }) {
-                return true
-            }
-        }
-        return false
-    }
-
     private fun isOpaqueTypeName(typeName: String): Boolean = opaqueTypes.contains(typeName)
 
     private fun isExternFunction(name: String): Boolean = externFunctions.containsKey(name)
@@ -560,14 +360,6 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     /** JS erases generics, so a type always lowers to its base name. */
     private fun typeNameOf(type: Type): String = baseTypeNameOf(type)
-
-    private fun functionLikeName(expr: Expr): String {
-        return when (expr) {
-            is Identifier -> expr.value
-            is IntrinsicExpr -> expr.intrinsicKey.name
-            else -> "_anon"
-        }
-    }
 
     private fun isStrType(typeName: String): Boolean = typeName == "Str"
 
@@ -774,7 +566,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         return sb.toString()
     }
 
-    fun clean() {
+    override fun clean() {
         buffer.clear()
         userSymbols.clear()
         knownValueTypes.clear()
@@ -956,7 +748,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     override fun visitBinaryExpr(binaryExpr: BinaryExpr) {
         // `x in r` and a range as a value need the typed model, which this backend does not read.
         if (binaryExpr.operator == BinaryOp.IN) {
-            throw UnsupportedConstruct(binaryExpr, "`in` outside a while-in loop (x in a..b, x in r)", TARGET_NAME)
+            throw UnsupportedConstruct(binaryExpr, "`in` outside a while-in loop (x in a..b, x in r)", targetName)
         }
         val op = binaryExpr.operator
         // Non-primitive operands desugar to the op_* overload.
@@ -1145,7 +937,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
      */
     private fun emitMagicHelperCall(call: FunctionCallExpr, member: CompilationUnit.BodiedMagicMember, receiver: Expr, args: List<Expr>) {
         if (!member.stdlib) {
-            throw UnsupportedConstruct(call, "a method written in Kira on the magic type '${member.owner}' ('${member.name}'), a type the program declares, which no runtime backs", TARGET_NAME)
+            throw UnsupportedConstruct(call, "a method written in Kira on the magic type '${member.owner}' ('${member.name}'), a type the program declares, which no runtime backs", targetName)
         }
         requestMagicHelper(member)
         buffer.append(magicHelperName(member))
@@ -1201,7 +993,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override fun visitFunctionCallExpr(functionCallExpr: FunctionCallExpr) {
         if (HalfOpenSyntax.isEither(functionCallExpr)) {
-            throw UnsupportedConstruct(functionCallExpr, "`until` or `indices` (removed: a range is `a..b`)", TARGET_NAME)
+            throw UnsupportedConstruct(functionCallExpr, "`until` or `indices` (removed: a range is `a..b`)", targetName)
         }
         guardNewCallForms(functionCallExpr)
         val nameExpr = functionCallExpr.name
@@ -1278,7 +1070,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         val rawName = intrinsicExpr.intrinsicKey.name
         val args = intrinsicExpr.parameters ?: emptyList()
         if (rawName == "_static_assert") {
-            throw UnsupportedConstruct(intrinsicExpr, "@_static_assert", TARGET_NAME)
+            throw UnsupportedConstruct(intrinsicExpr, "@_static_assert", targetName)
         }
         if (isPrintLike(rawName)) {
             emitPrintCall(rawName, args)
@@ -1389,7 +1181,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override fun visitRangeExpr(rangeExpr: RangeExpr) {
         // A while-in loop's own range never reaches here; any other is a Range value.
-        throw UnsupportedConstruct(rangeExpr, "a range as a value (a..b outside a while-in loop's head)", TARGET_NAME)
+        throw UnsupportedConstruct(rangeExpr, "a range as a value (a..b outside a while-in loop's head)", targetName)
     }
 
     override fun visitArrayIndexExpr(arrayIndexExpr: ArrayIndexExpr) {
@@ -1415,7 +1207,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override fun visitTryExpr(tryExpr: TryExpr) {
         // Stage 3's try value is a new form on this node: refused, never lowered as a statement.
-        if (tryExpr.isValue) throw UnsupportedConstruct(tryExpr, "a try used as a value", TARGET_NAME)
+        if (tryExpr.isValue) throw UnsupportedConstruct(tryExpr, "a try used as a value", targetName)
         appendIndentedLine("try {")
         indentLevel++
         tryExpr.tryBlock.forEach { it.accept(this) }
@@ -1436,7 +1228,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
             return
         }
         if (objectInitExpr.namedArgs.isNotEmpty()) {
-            throw UnsupportedConstruct(objectInitExpr, "named construction 'T { field = value }'", TARGET_NAME)
+            throw UnsupportedConstruct(objectInitExpr, "named construction 'T { field = value }'", targetName)
         }
         val baseName = baseTypeNameOf(objectInitExpr.typeName)
         if (objectInitExpr.positionalArgs.isEmpty()) {
@@ -1485,7 +1277,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     }
 
     override fun visitTypeCheckExpr(typeCheckExpr: TypeCheckExpr) {
-        throw UnsupportedConstruct(typeCheckExpr, "a conformance test 'x == T'", TARGET_NAME)
+        throw UnsupportedConstruct(typeCheckExpr, "a conformance test 'x == T'", targetName)
     }
 
     override fun visitTypeCastExpr(typeCastExpr: TypeCastExpr) {
@@ -1500,7 +1292,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     }
 
     override fun visitWithExpr(withExpr: WithExpr) {
-        throw UnsupportedConstruct(withExpr, "a `with` builder", TARGET_NAME)
+        throw UnsupportedConstruct(withExpr, "a `with` builder", targetName)
     }
 
     override fun visitFunctionCallNamedParameterExpr(functionCallNamedParameterExpr: FunctionCallNamedParameterExpr) {
@@ -1554,7 +1346,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override fun visitBuilderExpr(builderExpr: BuilderExpr) {
         if (builderExpr.kind == Builder.SET || builderExpr.kind == Builder.MAP) {
-            throw UnsupportedConstruct(builderExpr, "@${builderExpr.kind.intrinsic}", TARGET_NAME)
+            throw UnsupportedConstruct(builderExpr, "@${builderExpr.kind.intrinsic}", targetName)
         }
         // Arr is a native array; an empty one is just []. A List is a KiraList.
         if (builderExpr.elements.isEmpty()) {
@@ -1699,7 +1491,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override fun visitClassDecl(classDecl: ClassDecl) {
         if (classDecl.initially != null) {
-            throw UnsupportedConstruct(classDecl, "a class with an 'initially' block", TARGET_NAME)
+            throw UnsupportedConstruct(classDecl, "a class with an 'initially' block", targetName)
         }
         if (isMagicDecl(classDecl)) {
             return
