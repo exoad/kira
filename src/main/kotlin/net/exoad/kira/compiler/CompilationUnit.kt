@@ -28,6 +28,9 @@ class CompilationUnit(
     private val externFunctions = linkedMapOf<String, String>()
     val symbolTable = KiraSymbolTable()
 
+    /** [UnitLink]'s cache for this unit: what it last linked, and each source's parsed tree. */
+    internal val linkState = UnitLink.State()
+
     init {
         try {
             val kiraRoot = File("kira")

@@ -33,25 +33,27 @@ import java.util.IdentityHashMap
  * the trees as parsed.
  */
 object UnitLink {
-    private val linked = java.util.WeakHashMap<CompilationUnit, Int>()
-
-    /** Each source's tree as linked, and as parsed: a later link starts from the parsed one. */
-    private val parsed = java.util.WeakHashMap<SourceContext, Pair<RootASTNode, RootASTNode>>()
+    /** A unit's link cache: each source's tree as linked, and as parsed, so a later link starts from the parsed one. */
+    internal class State {
+        var linkedStamp: Int? = null
+        val parsed = java.util.WeakHashMap<SourceContext, Pair<RootASTNode, RootASTNode>>()
+    }
 
     fun link(unit: CompilationUnit) {
         val sources = unit.allSources().filter { runCatching { it.ast }.isSuccess }
         val stamp = sources.sumOf { System.identityHashCode(it.ast) }
-        if (linked[unit] == stamp) return
+        val state = unit.linkState
+        if (state.linkedStamp == stamp) return
         for (s in sources) {
-            parsed[s]?.let { (done, before) -> if (s.ast === done) s.ast = before }
+            state.parsed[s]?.let { (done, before) -> if (s.ast === done) s.ast = before }
         }
         val before = sources.associateWith { it.ast }
         imports(sources)
         roles(sources, Scopes(sources))
         for (s in sources) {
-            if (s.ast !== before[s]) parsed[s] = s.ast to before.getValue(s)
+            if (s.ast !== before[s]) state.parsed[s] = s.ast to before.getValue(s)
         }
-        linked[unit] = sources.sumOf { System.identityHashCode(it.ast) }
+        state.linkedStamp = sources.sumOf { System.identityHashCode(it.ast) }
     }
 
     private fun moduleUri(source: SourceContext): String? =
