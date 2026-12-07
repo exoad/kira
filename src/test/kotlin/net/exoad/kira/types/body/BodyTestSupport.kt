@@ -1,6 +1,6 @@
 package net.exoad.kira.types.body
 
-import net.exoad.kira.compiler.analysis.types.AstTree
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
 import net.exoad.kira.compiler.analysis.types.KiraUnparser
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.frontend.parser.ast.ASTNode

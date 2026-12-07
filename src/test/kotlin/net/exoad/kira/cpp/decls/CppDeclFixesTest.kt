@@ -1,5 +1,7 @@
 package net.exoad.kira.cpp.decls
 
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
+
 import net.exoad.kira.compiler.analysis.types.ClassSymbol
 import net.exoad.kira.compiler.analysis.types.FnSymbol
 import net.exoad.kira.compiler.analysis.types.KType
@@ -207,7 +209,7 @@ class CppDeclFixesTest {
         )
         val pt = ctx.symbol.members["Pt"] as ClassSymbol
         val list = ctx.program.builtins.classFor("List") ?: fail("no List")
-        net.exoad.kira.compiler.analysis.types.AstTree.walk(ctx.module.ast) { node ->
+        net.exoad.kira.compiler.frontend.parser.ast.AstTree.walk(ctx.module.ast) { node ->
             if (node is BinaryExpr) {
                 ctx.model.types[node.leftExpr] = KType.Nominal(list, listOf(TypeArg.Ty(KType.Nominal(pt))))
                 ctx.model.types[node.rightExpr] = KType.Nominal(list, listOf(TypeArg.Ty(KType.Nominal(pt))))
@@ -509,7 +511,7 @@ class CppDeclFixesTest {
         )
         val pt = ctx.symbol.members["Pt"] as ClassSymbol
         val pair = ctx.symbol.members["Pair"] as ClassSymbol
-        net.exoad.kira.compiler.analysis.types.AstTree.walk(ctx.module.ast) { node ->
+        net.exoad.kira.compiler.frontend.parser.ast.AstTree.walk(ctx.module.ast) { node ->
             if (node is BinaryExpr) {
                 ctx.model.types[node.leftExpr] = KType.Nominal(pair, listOf(TypeArg.Ty(KType.Nominal(pt))))
                 ctx.model.types[node.rightExpr] = KType.Nominal(pair, listOf(TypeArg.Ty(KType.Nominal(pt))))

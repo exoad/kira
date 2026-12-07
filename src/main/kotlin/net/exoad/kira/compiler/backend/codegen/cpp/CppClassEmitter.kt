@@ -2,7 +2,7 @@ package net.exoad.kira.compiler.backend.codegen.cpp
 
 import net.exoad.kira.compiler.analysis.types.Builtins
 import net.exoad.kira.compiler.analysis.types.ArgBinding
-import net.exoad.kira.compiler.analysis.types.AstTree
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
 import net.exoad.kira.compiler.analysis.types.CallKind
 import net.exoad.kira.compiler.analysis.types.Capture
 import net.exoad.kira.compiler.analysis.types.ClassKind

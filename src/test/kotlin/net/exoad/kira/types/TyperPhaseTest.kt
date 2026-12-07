@@ -1,7 +1,7 @@
 package net.exoad.kira.types
 
 import net.exoad.kira.compiler.CompilationUnit
-import net.exoad.kira.compiler.analysis.types.AstTree
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
 import net.exoad.kira.compiler.analysis.types.typer.BodyTyper
 import net.exoad.kira.compiler.analysis.types.ClassKind
 import net.exoad.kira.compiler.analysis.types.ClassSymbol
@@ -20,7 +20,7 @@ import net.exoad.kira.compiler.analysis.types.typer.RulePass
 import net.exoad.kira.compiler.analysis.types.Severity
 import net.exoad.kira.compiler.analysis.types.TraitSymbol
 import net.exoad.kira.compiler.analysis.types.TypeArg
-import net.exoad.kira.compiler.analysis.types.TypedModelDumper
+import net.exoad.kira.compiler.analysis.dump.TypedModelDumper
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.compiler.analysis.types.typer.TyperOptions

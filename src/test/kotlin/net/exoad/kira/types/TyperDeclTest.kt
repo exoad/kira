@@ -1,7 +1,7 @@
 package net.exoad.kira.types
 
-import net.exoad.kira.compiler.analysis.types.AstTree
-import net.exoad.kira.compiler.analysis.types.TypedModelDumper
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
+import net.exoad.kira.compiler.analysis.dump.TypedModelDumper
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.compiler.frontend.parser.ast.elements.ConstTypeArg

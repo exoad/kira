@@ -2,7 +2,7 @@ package net.exoad.kira.types.rules
 
 import net.exoad.kira.compiler.ProjectFile
 import net.exoad.kira.compiler.analysis.types.ArgBinding
-import net.exoad.kira.compiler.analysis.types.AstTree
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
 import net.exoad.kira.compiler.analysis.types.ClassKind
 import net.exoad.kira.compiler.analysis.types.Effect
 import net.exoad.kira.compiler.analysis.types.FnSymbol

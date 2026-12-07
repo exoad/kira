@@ -3,7 +3,7 @@ package net.exoad.kira.cpp.plumbing
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.ModuleNames
 import net.exoad.kira.compiler.Project
-import net.exoad.kira.compiler.analysis.types.AstTree
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
 import net.exoad.kira.compiler.backend.codegen.cpp.CppDiagnostic
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleEmitter
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleLayout

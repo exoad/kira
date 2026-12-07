@@ -38,7 +38,7 @@ import net.exoad.kira.compiler.frontend.parser.ast.literals.NullLiteral
 import net.exoad.kira.compiler.frontend.parser.ast.literals.StringLiteral
 import net.exoad.kira.compiler.frontend.parser.ast.statements.InIterationStatement
 import net.exoad.kira.compiler.frontend.parser.ast.statements.Statement
-import net.exoad.kira.compiler.analysis.types.AstTree
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
 import net.exoad.kira.compiler.backend.codegen.cpp.CppHoister.Consumer
 import net.exoad.kira.compiler.backend.codegen.cpp.CppHoister.MutOperand
 import net.exoad.kira.compiler.backend.codegen.cpp.CppHoister.Operand

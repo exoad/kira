@@ -1,7 +1,7 @@
 package net.exoad.kira.compiler.backend.codegen.py
 
 import net.exoad.kira.compiler.analysis.types.Builtins
-import net.exoad.kira.compiler.analysis.types.AstTree
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
 import net.exoad.kira.compiler.analysis.types.ClassKind
 import net.exoad.kira.compiler.analysis.types.ClassSymbol
 import net.exoad.kira.compiler.analysis.types.ConstValue

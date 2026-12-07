@@ -1,5 +1,7 @@
 package net.exoad.kira.types
 
+import net.exoad.kira.compiler.frontend.parser.ast.AstTree
+
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.ProjectFile
 import net.exoad.kira.compiler.analysis.diagnostics.DiagnosticsException
@@ -181,5 +183,5 @@ object TyperTestSupport {
         program.diagnostics.joinToString("\n") { it.render() }.ifEmpty { "(no diagnostics)" }
 
     /** Every node under [root], [root] first, each once, in AstTree's pre-order. */
-    fun nodes(root: ASTNode): List<ASTNode> = buildList { net.exoad.kira.compiler.analysis.types.AstTree.walk(root) { add(it) } }
+    fun nodes(root: ASTNode): List<ASTNode> = buildList { net.exoad.kira.compiler.frontend.parser.ast.AstTree.walk(root) { add(it) } }
 }
