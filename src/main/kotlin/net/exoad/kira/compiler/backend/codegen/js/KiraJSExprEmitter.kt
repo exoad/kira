@@ -531,6 +531,51 @@ internal fun KiraJSCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitEx
             return
         }
         if (objectInitExpr.namedArgs.isNotEmpty()) {
+            // A tuple's fields are first..sixth, then seventh.. and item11... Named construction
+            // fills them in any order, and a value element is copied on the way in.
+            val arity = if (isTupleTypeName(baseName)) tupleArityOf(baseName) else null
+            if (arity != null) {
+                val args = arrayOfNulls<Expr>(arity)
+                objectInitExpr.positionalArgs.forEachIndexed { index, arg ->
+                    if (index >= arity) {
+                        throw UnsupportedConstruct(
+                            objectInitExpr,
+                            "a construction with more values than '$baseName' has fields",
+                            targetName,
+                        )
+                    }
+                    args[index] = arg
+                }
+                objectInitExpr.namedArgs.forEach { named ->
+                    val index = tupleFieldIndex(named.name.value)
+                    if (index == null || index >= arity) {
+                        throw UnsupportedConstruct(
+                            objectInitExpr,
+                            "named construction '$baseName { ${named.name.value} = ... }' names no field",
+                            targetName,
+                        )
+                    }
+                    if (args[index] != null) {
+                        throw UnsupportedConstruct(objectInitExpr, "constructed field '${named.name.value}' twice", targetName)
+                    }
+                    args[index] = named.value
+                }
+                buffer.append("new ")
+                buffer.append(if (baseName == "Pair") "KiraT2" else "KiraT$arity")
+                buffer.append("(")
+                args.forEachIndexed { index, given ->
+                    if (index > 0) buffer.append(", ")
+                    if (given != null) {
+                        buffer.append("kira_value_copy(")
+                        given.accept(this)
+                        buffer.append(")")
+                    } else {
+                        buffer.append("undefined")
+                    }
+                }
+                buffer.append(")")
+                return
+            }
             throw UnsupportedConstruct(objectInitExpr, "named construction 'T { field = value }'", targetName)
         }
         if (objectInitExpr.positionalArgs.isEmpty()) {

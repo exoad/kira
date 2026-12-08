@@ -1,0 +1,52 @@
+// Named construction fills a tuple's fields by name, in any order, through the
+// `Pair` alias and a generated T7; a struct element is copied on the way in.
+
+Point: Struct {
+    pub a: Int32
+    pub b: Int32
+    pub sum: Int32 { 0 }
+
+    initially {
+        sum = a + b
+    }
+
+    pub bump: () Void {
+        a += 1
+        sum = a + b
+    }
+
+    pub total: () Int32 {
+        sum
+    }
+}
+
+main: () Void {
+    p: Point { 1, 2 }
+
+    named: Pair<Str, Int32> { first = "n", second = 5 }
+    println(named.first, named.second)
+
+    mixed: T2<Int32, Int32> { 3, second = 4 }
+    println(mixed.first + mixed.second)
+
+    out: T3<Int32, Int32, Int32> { third = 30, first = 10, second = 20 }
+    println(out.first + out.second + out.third)
+
+    seven: T7<Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+        seventh = 7, first = 1, second = 2, third = 3, fourth = 4, fifth = 5, sixth = 6
+    }
+    println(
+        seven.first + seven.second + seven.third + seven.fourth +
+            seven.fifth + seven.sixth + seven.seventh
+    )
+
+    eleven: T11<Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+        item11 = 11, first = 1, second = 2, third = 3, fourth = 4, fifth = 5,
+        sixth = 6, seventh = 7, eighth = 8, ninth = 9, tenth = 10
+    }
+    println(eleven.item11)
+
+    held: T2<Point, Int32> { second = 9, first = p }
+    p.bump()
+    println(held.first.total())
+}

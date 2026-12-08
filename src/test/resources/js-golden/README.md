@@ -16,4 +16,5 @@ stores, `initially`, named construction, omitted defaults, stored ranges and `in
 `with`, static asserts, and value structs with copies at declarations, assignments, call
 arguments and returns, including structs nested several levels deep and structs held in
 `Arr`, `List`, `Map`, `Set`, `Stack`, `Queue`, `Deque`, `Maybe`, `Result` and tuples, plus
-struct equality (recursively, and over an `Arr` or a `List` field) and tuple equality.
+named tuple construction (including generated `T7` and `T11`), struct equality (recursively, and
+over an `Arr` or a `List` field) and tuple equality.

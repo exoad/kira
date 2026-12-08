@@ -469,6 +469,10 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         typeName != null && !userClassNames.contains(typeName) &&
             (typeName == "Pair" || Builtins.tupleArity(typeName) != null)
 
+    /** A tuple's field count: `Pair` is `T2`, and `T<n>` is n. */
+    internal fun tupleArityOf(typeName: String): Int? =
+        if (typeName == "Pair") 2 else Builtins.tupleArity(typeName)
+
     /** `first`..`tenth` then `item11`, `item12`, ...; null for a name no tuple field has. */
     internal fun tupleFieldIndex(name: String): Int? {
         val fixed = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
