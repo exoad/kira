@@ -1,0 +1,115 @@
+// A value struct nested in another copies at every depth: a declaration, an argument, a
+// return, a field assignment and an assignment of the outer value all clone each inner
+// struct, so no copy shares a nested field with its source.
+
+Point: Struct {
+    pub x: Int32
+    pub y: Int32
+    pub sum: Int32 { 0 }
+
+    initially {
+        sum = x + y
+    }
+
+    pub bump: () Void {
+        x += 1
+        sum = x + y
+    }
+
+    pub total: () Int32 {
+        sum
+    }
+}
+
+Rect: Struct {
+    pub origin: Point
+    pub size: Point
+    pub area: Int32 { 0 }
+
+    initially {
+        area = size.x * size.y
+    }
+
+    pub bump: () Void {
+        origin.bump()
+        size.bump()
+        area = size.x * size.y
+    }
+
+    pub total: () Int32 {
+        origin.total() + size.total()
+    }
+
+    pub moved: (d: Int32) Rect {
+        Rect { Point { origin.x + d, origin.y + d }, Point { size.x + d, size.y + d } }
+    }
+
+    pub setOrigin: (p: Point) Void {
+        origin = p
+    }
+}
+
+Frame: Struct {
+    pub rect: Rect
+    pub label: Int32
+
+    pub bump: () Void {
+        rect.bump()
+        label += 1
+    }
+
+    pub total: () Int32 {
+        rect.total() + label
+    }
+
+    pub moved: (d: Int32) Frame {
+        Frame { rect.moved(d), label + d }
+    }
+
+    pub originPoint: () Point {
+        rect.origin
+    }
+}
+
+touchFrame: (f: Frame) Int32 {
+    f.bump()
+    f.total()
+}
+
+touchPoint: (p: Point) Int32 {
+    p.bump()
+    p.total()
+}
+
+main: () Void {
+    p: Point { 1, 2 }
+    r: Rect { p, Point { 3, 4 } }
+    f: Frame { r, 10 }
+    println(f.total())
+    g: Frame { f }
+    g.bump()
+    println(f.total())
+    println(g.total())
+    println(touchFrame(f))
+    println(f.total())
+    h: Frame { f.moved(10) }
+    println(h.total())
+    println(f.total())
+    i: Point { f.originPoint() }
+    i.bump()
+    println(f.total())
+    println(i.total())
+    println(touchPoint(r.origin))
+    println(r.total())
+    r2: Rect { r }
+    r2.setOrigin(p)
+    r2.origin.bump()
+    println(p.total())
+    println(r2.total())
+    m: Mutable<Frame> { f }
+    m = g
+    m.bump()
+    println(f.total())
+    println(g.total())
+    println(m.total())
+}
