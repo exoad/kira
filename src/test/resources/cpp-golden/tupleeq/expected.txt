@@ -1,0 +1,11 @@
+tupleeq - nested tuples compare by value, including struct elements
+
+  ok    nested tuples with the same values are equal
+  ok    the same tuples are not unequal
+  ok    a different inner integer breaks equality
+  ok    a different struct field breaks equality
+  ok    a different string field breaks equality
+  ok    three-deep tuples with the same values are equal
+  ok    a different Bool inside the third element breaks equality
+
+7 checks, 0 failed

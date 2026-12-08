@@ -1,0 +1,95 @@
+// Tuples compare by value at every depth. The inner values include a user struct, whose
+// defaulted operator== the C++ backend emits because the tuple comparison reaches it.
+
+pub Point: Struct {
+    pub x: Int32
+    pub y: Int32
+}
+
+pub same: () Bool {
+    a: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" }
+    }
+    b: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" }
+    }
+    a == b
+}
+
+pub notSame: () Bool {
+    a: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" }
+    }
+    b: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" }
+    }
+    a != b
+}
+
+pub scalarDiff: () Bool {
+    a: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" }
+    }
+    b: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 9 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" }
+    }
+    a == b
+}
+
+pub pointDiff: () Bool {
+    a: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" }
+    }
+    b: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 5 }, "x" }
+    }
+    a == b
+}
+
+pub textDiff: () Bool {
+    a: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" }
+    }
+    b: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "y" }
+    }
+    a == b
+}
+
+pub deeperSame: () Bool {
+    a: T3<T2<Int32, Int32>, Pair<Point, Str>, T2<Bool, Char>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T2<Bool, Char> { true, 'k' }
+    }
+    b: T3<T2<Int32, Int32>, Pair<Point, Str>, T2<Bool, Char>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T2<Bool, Char> { true, 'k' }
+    }
+    a == b
+}
+
+pub deeperDiff: () Bool {
+    a: T3<T2<Int32, Int32>, Pair<Point, Str>, T2<Bool, Char>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T2<Bool, Char> { true, 'k' }
+    }
+    b: T3<T2<Int32, Int32>, Pair<Point, Str>, T2<Bool, Char>> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T2<Bool, Char> { false, 'k' }
+    }
+    a == b
+}
