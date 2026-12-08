@@ -17,6 +17,8 @@ types net.exoad.kira.OperatorOverloadTest
 types net.exoad.kira.UserDeclarationShadowsMagicNameTest
 types net.exoad.kira.suite.semantic.*
 types net.exoad.kira.suite.PrimInitTest
+types net.exoad.kira.suite.RootAndVoidTest
+types net.exoad.kira.suite.WithFillHintTest
 stdlib net.exoad.kira.StdlibCppBindingsTest
 stdlib net.exoad.kira.StdlibLayoutAndBodiesTest
 stdlib net.exoad.kira.StdlibLoweringTest
@@ -34,6 +36,7 @@ codegen net.exoad.kira.TraitCodegenTest
 codegen net.exoad.kira.ForeignEdgePipelineTest
 codegen net.exoad.kira.BodiedMagicMemberIndexTest
 codegen net.exoad.kira.BodiedMagicMemberRefusalTest
+codegen net.exoad.kira.GeneratedTupleTest
 codegen net.exoad.kira.suite.codegen.*
 codegen net.exoad.kira.suite.parser.IntrinsicSlotTest
 corpus net.exoad.kira.suite.parity.*
