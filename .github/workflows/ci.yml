@@ -10,6 +10,15 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Maven Central rate-limits GitHub's shared runner IPs with HTTP 429. Gradle
+# retries a failed download, but only 3 times by default; 8 tries with a 2s
+# initial backoff outlast a short block. This stays in CI, not gradle.properties,
+# so a local build still fails fast on a genuinely missing artifact.
+env:
+  GRADLE_OPTS: >-
+    -Dorg.gradle.internal.repository.max.tentatives=8
+    -Dorg.gradle.internal.repository.initial.backoff=2000
+
 jobs:
   # Every test class must sit in exactly one stage of ci/stages.txt, so a new
   # test file is never silently left out of the stage jobs below.
