@@ -262,6 +262,80 @@ class MinifiedCodegenTest {
     }
 
     @Test
+    fun jsGenerateRunsMinifiedNestedNamedTuples() {
+        val n = node ?: return
+        withMinify {
+            val result = compile(
+                """
+                Point: Struct {
+                    pub a: Int32
+                    pub b: Int32
+                    pub sum: Int32 { 0 }
+
+                    initially {
+                        sum = a + b
+                    }
+
+                    pub bump: () Void {
+                        a += 1
+                        sum = a + b
+                    }
+
+                    pub total: () Int32 {
+                        sum
+                    }
+                }
+
+                main: () Void {
+                    p: Point { 1, 2 }
+                    inner: T2<Point, Int32> { second = 9, first = p }
+
+                    outer: T2<T2<Point, Int32>, T3<Int32, Int32, Int32>> {
+                        second = T3<Int32, Int32, Int32> { third = 30, first = 10, second = 20 },
+                        first = inner
+                    }
+                    p.bump()
+                    println(outer.first.first.total())
+                    println(outer.second.first + outer.second.second + outer.second.third)
+
+                    same: T2<T2<Point, Int32>, T3<Int32, Int32, Int32>> {
+                        first = T2<Point, Int32> { first = Point { 1, 2 }, second = 9 },
+                        second = T3<Int32, Int32, Int32> { 10, 20, 30 }
+                    }
+                    println(outer == same)
+                    println(outer != same)
+
+                    bag: T7<T3<Int32, Int32, Int32>, Pair<Str, Int32>, Int32, Int32, Int32, Int32, Int32> {
+                        seventh = 7,
+                        first = T3<Int32, Int32, Int32> { third = 3, first = 1, second = 2 },
+                        second = Pair<Str, Int32> { second = 21, first = "n" },
+                        third = 3, fourth = 4, fifth = 5, sixth = 6
+                    }
+                    println(bag.first.third + bag.second.second + bag.seventh)
+                }
+                """,
+                "test:min.nestednamedtuples.js"
+            )
+            GeneratedTuples.ensure(result.compilationUnit)
+            val file = File.createTempFile("kira-min-js-nestednamedtuples", ".js")
+            try {
+                KiraJSCodeGenerator(result.compilationUnit).generate(file.path)
+                val text = file.readText()
+                assertTrue(text.contains("class KiraT7 {"), text)
+                val marker = "// __KIRA_JS_PRELUDE_END__"
+                val user = text.substring(text.indexOf(marker) + marker.length)
+                assertFalse(user.contains("// module"), user)
+                assertFalse(user.contains("\n  "), user)
+                val ran = TestCompileSupport.runJS(text, n)
+                assertEquals(0, ran.exitCode, ran.stderr)
+                assertEquals("3\n60\n1\n0\n31\n", ran.stdout, ran.stderr)
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    @Test
     fun generateHonorsMinifyOff() {
         val result = compile(
                 """
