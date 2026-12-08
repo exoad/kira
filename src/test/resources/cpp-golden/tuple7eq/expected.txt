@@ -1,0 +1,10 @@
+tuple7eq - generated T7 tuples compare nested elements by value
+
+  ok    generated T7 tuples with the same values are equal
+  ok    the same T7 tuples are not unequal
+  ok    a different inner T2 integer breaks equality
+  ok    a different Pair struct field breaks equality
+  ok    a different Pair string breaks equality
+  ok    a different T3 element breaks equality
+
+6 checks, 0 failed

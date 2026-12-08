@@ -1,6 +1,7 @@
 package net.exoad.kira.cpp
 
 import net.exoad.kira.compiler.CompilationUnit
+import net.exoad.kira.compiler.analysis.types.GeneratedTuples
 import net.exoad.kira.compiler.analysis.validation.KiraAstValidator
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleEmitterFactory
 import net.exoad.kira.compiler.backend.codegen.cpp.CppModuleLayout
@@ -125,6 +126,13 @@ class CppGoldenEmitTest {
                     Files.exists(expectedSource) -> problems += "${caseRoot.relativize(expectedSource)}: expected, but the emitter produced no source for $uri"
                 }
             }
+        }
+        // T7 and up are installed beside the runtime rather than emitted as a module, so the
+        // golden keeps that header under its runtime include root and compiles against it.
+        val arities = GeneratedTuples.ensure(unit).arities
+        if (arities.isNotEmpty()) {
+            val generated = expectedRoot.resolve(CppGoldenCase.STD_RUNTIME_DIR).resolve("kira").resolve(GeneratedTuples.CPP_HEADER)
+            compare(generated, CppWriter.normalize(GeneratedTuples.cppHeader(arities)), caseRoot, seen, problems)
         }
         if (!update && Files.isDirectory(expectedRoot)) {
             Files.walk(expectedRoot).use { stream ->

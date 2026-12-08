@@ -54,7 +54,8 @@ data class CppGoldenCase(
      * writes `#include "src/x.kira.hxx"`, the path under `expected/`.
      * A case that reaches a Kira-written stdlib module holds its header at
      * `expected/gen/kira/kira/std/`, the runtime directory a build includes
-     * the runtime from, so that directory is a root too when it exists.
+     * the runtime from, so that directory is a root too when it exists. A case that
+     * names a generated tuple arity holds the generated `kira/tuples_gen.hxx` there too.
      */
     fun includeDirs(runtimeDir: File): List<File> =
         (listOf(expectedDir, driverDir, runtimeDir) + listOf(File(expectedDir, STD_RUNTIME_DIR)).filter { it.isDirectory })

@@ -1,0 +1,104 @@
+// A generated T7 compares by value through every nested element: a T2 of integers, a Pair
+// holding a user struct, and a T3 of a Bool, a Char and a Str. Point's defaulted operator==
+// is emitted because the T7's defaulted operator== reaches it.
+
+pub Point: Struct {
+    pub x: Int32
+    pub y: Int32
+}
+
+pub same: () Bool {
+    a: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    b: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    a == b
+}
+
+pub notSame: () Bool {
+    a: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    b: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    a != b
+}
+
+pub scalarDiff: () Bool {
+    a: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    b: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 9 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    a == b
+}
+
+pub pointDiff: () Bool {
+    a: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    b: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 5 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    a == b
+}
+
+pub textDiff: () Bool {
+    a: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    b: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "y" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    a == b
+}
+
+pub thirdDiff: () Bool {
+    a: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        4, 5, 6, 7
+    }
+    b: T7<T2<Int32, Int32>, Pair<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { false, 'k', "z" },
+        4, 5, 6, 7
+    }
+    a == b
+}
