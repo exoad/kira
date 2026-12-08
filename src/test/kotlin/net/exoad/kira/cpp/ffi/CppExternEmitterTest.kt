@@ -496,33 +496,27 @@ class CppExternEmitterTest {
     }
 
     /**
-     * `T { }` of an extern class or struct (item 2) is the C++ default construction: a class handle is
-     * `std::make_shared<T>()`, the `kira::Rc` a Kira class is, and a struct is `T()`. The C++ type's own
-     * default constructor is what builds it, so a type with none fails at the construction in C++.
+     * `T { }` of an `@_constructible` extern struct is the C++ default construction, `T()`. The C++
+     * type's own default constructor is what builds it, so a type with none fails at the construction
+     * in C++, and the header's drift check states that the constructor exists.
      */
     @Test
-    fun anExternClassOrStructIsConstructedByItsDefaultConstructor() {
+    fun aConstructibleExternStructIsConstructedByItsDefaultConstructor() {
         val module = CppExprTestSupport.Module(
             "app:m",
             """
-            pub @_extern(cpp = "probe::Car", header = "probe.hxx") Car: Any {
-                pub speed: () Int32
-            }
-
-            pub @_extern(cpp = "ImVec2", header = "imgui.h") Vec2: Struct {
+            pub @_constructible @_extern(cpp = "ImVec2", header = "imgui.h") Vec2: Struct {
                 pub x: Float32 { 0.0 }
                 pub y: Float32 { 0.0 }
             }
 
             made: () Int32 {
-                car: Car { }
                 v: Vec2 { }
-                car.speed()
+                0
             }
             """,
         )
         val source = CppExprTestSupport.emit("ffi-default-construct", listOf(module)).source(module)
-        assertTrue(source.contains("std::make_shared<::probe::Car>()"), source)
         assertTrue(source.contains("::ImVec2()"), source)
     }
 

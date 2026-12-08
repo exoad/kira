@@ -156,24 +156,34 @@ class ExternIntrinsicTest {
     }
 
     /**
-     * `T { }` of an extern class or struct is its C++ default construction (item 2): accepted with no values, and
-     * refused with values, since the C++ side owns a constructor's arguments. An `@_opaque` handle is never built here.
+     * `T { }` of an `@_constructible` extern struct is its C++ default construction: accepted with no values, and
+     * refused with values, since the C++ side owns a constructor's arguments. Another extern struct, and an
+     * `@_opaque` handle, are made by the C/C++ side.
      */
     @Test
-    fun anExternClassOrStructIsBuiltWithNoValues() {
-        val extern = """
-            pub @_extern(cpp = "probe::Car", header = "probe.hxx") Car: Any {
-                pub speed: () Int32
-            }
-
-            pub @_extern(cpp = "ImVec2", header = "imgui.h") Vec2: Struct {
+    fun aConstructibleExternStructIsBuiltWithNoValues() {
+        val constructible = """
+            pub @_constructible @_extern(cpp = "ImVec2", header = "imgui.h") Vec2: Struct {
                 pub x: Float32 { 0.0 }
                 pub y: Float32 { 0.0 }
             }
         """
-        TyperTestSupport.expectNoErrors(TyperTestSupport.snippet("$extern\n\nmain: () Int32 {\n    car: Car { }\n    v: Vec2 { }\n    0\n}"))
-        val withValues = TyperTestSupport.snippet("$extern\n\nmain: () Int32 {\n    car: Car { Car { 1 } }\n    0\n}")
-        assertTrue(withValues.diagnostics.any { it.message.contains("Car is made by the C/C++ side") }, withValues.diagnostics.map { it.message }.toString())
+        TyperTestSupport.expectNoErrors(TyperTestSupport.snippet("$constructible\n\nmain: () Int32 {\n    v: Vec2 { }\n    0\n}"))
+        val withValues = TyperTestSupport.snippet("$constructible\n\nmain: () Int32 {\n    v: Vec2 { Vec2 { 1 } }\n    0\n}")
+        assertTrue(withValues.diagnostics.any { it.message.contains("Vec2 is built by its C++ default constructor and takes no values") }, withValues.diagnostics.map { it.message }.toString())
+        val unmarked = TyperTestSupport.snippet(
+            """
+            pub @_extern(cpp = "probe::Car", header = "probe.hxx") Car: Struct {
+                pub speed: () Int32
+            }
+
+            main: () Int32 {
+                car: Car { }
+                0
+            }
+            """
+        )
+        assertTrue(unmarked.diagnostics.any { it.message.contains("Car is made by the C/C++ side") }, unmarked.diagnostics.map { it.message }.toString())
         val opaque = TyperTestSupport.snippet(
             """
             pub @_opaque @_extern(cpp = "probe::Handle", header = "probe.hxx") Handle: Any {

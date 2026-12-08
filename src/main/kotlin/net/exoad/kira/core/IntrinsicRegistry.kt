@@ -8,6 +8,7 @@ import net.exoad.kira.compiler.frontend.parser.ast.expressions.IntrinsicExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.NoExpr
 import net.exoad.kira.compiler.frontend.parser.ast.literals.StringLiteral
 import net.exoad.kira.core.intrinsics.ConstIntrinsic
+import net.exoad.kira.core.intrinsics.ConstructibleIntrinsic
 import net.exoad.kira.core.intrinsics.DeclIntrinsic
 import net.exoad.kira.core.intrinsics.ExternIntrinsic
 import net.exoad.kira.core.intrinsics.GlobalIntrinsic
@@ -40,6 +41,7 @@ object IntrinsicRegistry {
             CallbackIntrinsic,
             IramIntrinsic,
             EnumIntrinsic,
+            ConstructibleIntrinsic,
         ).forEach { put(it.name, it) }
         // Operator intrinsics are known names the parser accepts as identifiers; they are not
         // markers. The member form (@_op_add_, ...) is 1.3.1's table, the one form; the free
@@ -100,6 +102,7 @@ object IntrinsicRegistry {
         CallbackIntrinsic.name,
         IramIntrinsic.name,
         EnumIntrinsic.name,
+        ConstructibleIntrinsic.name,
     )
 
     /**

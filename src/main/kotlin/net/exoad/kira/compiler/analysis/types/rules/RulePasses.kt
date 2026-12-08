@@ -29,5 +29,7 @@ object RulePasses {
         NamingPass(),
         WithFoldPass(),
         WithFillPass(),
+        ExternObjectPass(),
+        ExternPointerPass(),
     )
 }

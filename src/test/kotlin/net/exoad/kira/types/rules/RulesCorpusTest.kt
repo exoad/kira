@@ -44,7 +44,7 @@ class RulesCorpusTest {
     @Test
     fun everyRulePassIsRegistered() {
         assertEquals(
-            listOf("lent", "effects", "testblocks", "escape", "view", "mutability", "exclusivity", "return", "visibility", "profile", "const", "generics", "naming", "withfold", "with-fill"),
+            listOf("lent", "effects", "testblocks", "escape", "view", "mutability", "exclusivity", "return", "visibility", "profile", "const", "generics", "naming", "withfold", "with-fill", "extern-object", "extern-pointer"),
             KiraTyper.rulePasses.map { it.name },
         )
     }

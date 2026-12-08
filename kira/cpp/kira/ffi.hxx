@@ -509,6 +509,20 @@ namespace kira::ffi
       return Out<T>{r};
   }
 
+  // An @_extern struct at an Unsafe<T> parameter, or the receiver of a method that
+  // names a C function: its address, for the one call. A Mutable binding gives T*,
+  // anything else const T*; a temporary lives to the end of the call's full-expression.
+  template<class T>
+  [[nodiscard]] constexpr T* ptr(T& r) noexcept
+  {
+      return &r;
+  }
+  template<class T>
+  [[nodiscard]] constexpr const T* ptr(const T&& r) noexcept
+  {
+      return &r;
+  }
+
 #if KIRA_PROFILE_HOSTED
   // A Str argument: the callee reads it as const char*, std::string_view or
   // const std::string&. The proxy refers to the argument, which outlives the call.

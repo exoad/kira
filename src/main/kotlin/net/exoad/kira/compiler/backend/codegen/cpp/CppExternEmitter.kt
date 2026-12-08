@@ -16,7 +16,10 @@ import net.exoad.kira.compiler.analysis.types.ResolvedCall
 import net.exoad.kira.compiler.analysis.types.Symbol
 import net.exoad.kira.compiler.analysis.types.TraitSymbol
 import net.exoad.kira.compiler.analysis.types.TypeSymbol
+import net.exoad.kira.compiler.analysis.types.isConstructibleExtern
 import net.exoad.kira.compiler.analysis.types.suppliedByCpp
+import net.exoad.kira.compiler.analysis.types.takesReceiverByPointer
+import net.exoad.kira.compiler.analysis.types.typeArgs
 import net.exoad.kira.compiler.frontend.parser.ast.elements.Identifier
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.Expr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.BinaryExpr
@@ -253,6 +256,9 @@ object CppExternEmitter : CppExternsPart {
                 layoutChecks(ctx, cls, w)
             }
         }
+        if (cls.isConstructibleExtern) {
+            w.line("static_assert(std::is_default_constructible_v<${cppName(cls)}>, \"Kira's ${cls.name} { } $DRIFT_MESSAGE: it has no default constructor\");")
+        }
         cls.methods.forEach { functionCheck(ctx, it, cls, w) }
     }
 
@@ -303,7 +309,7 @@ object CppExternEmitter : CppExternsPart {
         }
         val what = if (owner != null) "${owner.name}.${fn.name}" else fn.name
         val receiver = when {
-            owner == null -> ""
+            owner == null || fn.takesReceiverByPointer -> ""
             fn.isMutMethod -> "std::declval<${cppName(owner)}&>()."
             else -> "std::declval<const ${cppName(owner)}&>()."
         }
@@ -320,7 +326,12 @@ object CppExternEmitter : CppExternsPart {
                 w.line("static_assert(std::is_enum_v<$enumName> && sizeof($enumName) == sizeof($integerType), \"Kira's $what.$name $DRIFT_MESSAGE\");")
             }
         }
-        val args = fn.params.joinToString(", ") { checkArg(ctx, it, takesCallbacks(fn), enums[it.name]) }
+        val self = if (owner != null && fn.takesReceiverByPointer) {
+            listOf("std::declval<${if (fn.isMutMethod) "" else "const "}${cppName(owner)}*>()")
+        } else {
+            emptyList()
+        }
+        val args = (self + fn.params.map { checkArg(ctx, it, takesCallbacks(fn), enums[it.name]) }).joinToString(", ")
         val invoke = "$receiver${cppName(fn)}($args)"
         if (fn.ret == KType.Void) {
             w.line("$CHECK(($invoke, 0), int, \"$what\");")
@@ -393,7 +404,7 @@ object CppExternEmitter : CppExternsPart {
         val marked = externOf(fn) != null
         val proxy = proxied(fn)
         val callee = when {
-            owner == null || receiver == null -> if (marked) globalName(fn) else ctx.qualified(fn)
+            owner == null || receiver == null || fn.takesReceiverByPointer -> if (marked) globalName(fn) else ctx.qualified(fn)
             else -> receiver + accessor(owner) + cppName(fn)
         }
         // An extern parameter has no Kira default (functionCheck refuses one), so every binding
@@ -430,7 +441,8 @@ object CppExternEmitter : CppExternsPart {
         val callbacks = takesCallbacks(fn)
         val enums = enumParams(fn)
         val texts = args.mapIndexed { i, text -> argument(ctx, fn.params.getOrNull(i), call.args.getOrNull(i), text, i in copied, proxy, callbacks, enums) }
-        val text = "$callee(${texts.joinToString(", ")})"
+        val self = if (fn.takesReceiverByPointer && receiver != null) listOf("kira::ffi::ptr($receiver)") else emptyList()
+        val text = "$callee(${(self + texts).joinToString(", ")})"
         return if (marked) declared(ctx, fn.ret, text) else text
     }
 
@@ -625,6 +637,10 @@ object CppExternEmitter : CppExternsPart {
         }
         if (isUnsafe(p.type)) {
             val given = expr?.let { ctx.model.types[it] }
+            if (given != null && given == (p.type as KType.Nominal).typeArgs().firstOrNull()) {
+                // An @_extern struct given as itself (CallResolver.typeGiven): its address, for this call only.
+                return "kira::ffi::ptr($text)"
+            }
             val viewLike = given != null && (isMagic(given, VIEW) || isMagic(given, MUT_VIEW))
             // Design 1.4: an Arr/List place or a Str literal reaches Unsafe<T> through
             // Coercion.ToView (CallResolver.typeGiven), the same conversion an ordinary
