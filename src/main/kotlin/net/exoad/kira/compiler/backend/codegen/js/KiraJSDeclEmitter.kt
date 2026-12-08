@@ -47,21 +47,10 @@ internal fun KiraJSCodeGenerator.emitVariableDecl(variableDecl: VariableDecl) {
                 val value = variableDecl.value!!
                 if (value is ObjectInitExpr && value.positionalArgs.isEmpty() && isCollectionType(typeName)) {
                     emitEmptyContainerFactory(baseTypeNameOf(value.typeName))
-                } else if (typeName == "Maybe" && !producesMaybe(value)) {
-                    // `p: Maybe<T> { null }` -> kira_none(); any other value is the
-                    // present case. Mirrors the C backend so null safety behaves
-                    // the same on both targets.
-                    if (isNullValue(value)) {
-                        buffer.append("kira_none()")
-                    } else {
-                        buffer.append("kira_some(")
-                        value.accept(this)
-                        buffer.append(")")
-                    }
-                } else if (isStructTypeName(typeName)) {
-                    emitStructCopy(value)
                 } else {
-                    value.accept(this)
+                    // `p: Maybe<T> { null }` -> kira_none(); any other value is the
+                    // present case. A struct, Arr or Maybe copies at the boundary.
+                    emitValueForType(value, typeName)
                 }
             }
             isCollectionType(typeName) -> {
@@ -220,8 +209,8 @@ internal fun KiraJSCodeGenerator.emitObjectTypeDecl(
         }
 
         // C copies a struct at every value boundary. The copy takes every declared field,
-        // recursively for a nested struct, and does not rerun `initially`, which already ran
-        // when the source was built.
+        // recursively (a nested struct, an Arr's or a Maybe's contents), and does not rerun
+        // `initially`, which already ran when the source was built.
         if (isStruct) {
             userSymbols.add("__kira_copy")
             appendIndentedLine("__kira_copy() {")
@@ -232,14 +221,9 @@ internal fun KiraJSCodeGenerator.emitObjectTypeDecl(
             fields.forEach { field ->
                 appendIndented("copy.")
                 buffer.append(field.name.value)
-                buffer.append(" = this.")
+                buffer.append(" = kira_value_copy(this.")
                 buffer.append(field.name.value)
-                if (isStructTypeName(typeNameOf(field.type))) {
-                    buffer.append(" == null ? null : this.")
-                    buffer.append(field.name.value)
-                    buffer.append(".__kira_copy()")
-                }
-                buffer.appendLine(";")
+                buffer.appendLine(");")
             }
             appendIndentedLine("return copy;")
             indentLevel--

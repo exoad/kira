@@ -159,19 +159,31 @@ function kira_num_toFloat64(v) { return v; }
 class KiraMaybe {
   constructor(present, value) {
     this.present = present;
-    this.value = value;
+    this._value = present ? kira_value_copy(value) : undefined;
   }
+  get value() { return kira_value_copy(this._value); }
   isSome() { return this.present; }
   isNone() { return !this.present; }
   unwrap() {
     if (!this.present) throw new Error("kira: unwrap() on a None Maybe");
-    return this.value;
+    return kira_value_copy(this._value);
   }
-  unwrapOr(fallback) { return this.present ? this.value : fallback; }
+  unwrapOr(fallback) { return kira_value_copy(this.present ? this._value : fallback); }
 }
 
 function kira_some(v) { return new KiraMaybe(true, v); }
 function kira_none() { return new KiraMaybe(false, undefined); }
+
+/* A value at a value boundary. A struct copies itself recursively, and an Arr or
+ * a Maybe is a value too, so it copies what it holds; a class handle and every
+ * scalar stay the same value, which is why a List or a Map is shared. */
+function kira_value_copy(v) {
+  if (v == null) return v;
+  if (typeof v.__kira_copy === "function") return v.__kira_copy();
+  if (Array.isArray(v)) return v.map(kira_value_copy);
+  if (v instanceof KiraMaybe) return new KiraMaybe(v.present, v._value);
+  return v;
+}
 
 class KiraResult {
   constructor(ok, value, error) {
@@ -219,29 +231,29 @@ class KiraException {
 /* ---- List --------------------------------------------------------------- */
 class KiraList {
   constructor(values) {
-    this.values = values == null ? [] : values;
+    this.values = values == null ? [] : values.map(kira_value_copy);
   }
   size() { return this.values.length; }
   isEmpty() { return this.values.length === 0; }
-  add(value) { this.values.push(value); }
+  add(value) { this.values.push(kira_value_copy(value)); }
   addAll(values) {
-    for (let i = 0; i < values.length; i++) this.values.push(values[i]);
+    for (let i = 0; i < values.length; i++) this.values.push(kira_value_copy(values[i]));
   }
   get(index) {
     if (index < 0 || index >= this.values.length) throw new Error("kira: List index out of range");
-    return this.values[index];
+    return kira_value_copy(this.values[index]);
   }
   set(index, value) {
     if (index < 0 || index >= this.values.length) throw new Error("kira: List index out of range");
-    this.values[index] = value;
+    this.values[index] = kira_value_copy(value);
   }
   removeAt(index) {
     if (index < 0 || index >= this.values.length) throw new Error("kira: List index out of range");
-    return this.values.splice(index, 1)[0];
+    return kira_value_copy(this.values.splice(index, 1)[0]);
   }
   clear() { this.values.length = 0; }
   contains(value) { return this.values.indexOf(value) >= 0; }
-  toArr() { return this.values.slice(); }
+  toArr() { return this.values.map(kira_value_copy); }
 }
 
 function kira_list_new() { return new KiraList(); }
@@ -253,7 +265,7 @@ class KiraSet {
   isEmpty() { return this.values.length === 0; }
   add(value) {
     if (this.contains(value)) return false;
-    this.values.push(value);
+    this.values.push(kira_value_copy(value));
     return true;
   }
   remove(value) {
@@ -263,7 +275,7 @@ class KiraSet {
     return true;
   }
   contains(value) { return this.values.indexOf(value) >= 0; }
-  toArr() { return this.values.slice(); }
+  toArr() { return this.values.map(kira_value_copy); }
   clear() { this.values.length = 0; }
 }
 
@@ -274,7 +286,7 @@ class KiraMap {
   constructor() { this._m = new globalThis.Map(); }
   size() { return this._m.size; }
   isEmpty() { return this._m.size === 0; }
-  put(key, value) { this._m.set(key, value); }
+  put(key, value) { this._m.set(key, kira_value_copy(value)); }
   get(key) { return this._m.has(key) ? kira_some(this._m.get(key)) : kira_none(); }
   remove(key) {
     if (!this._m.has(key)) return kira_none();
@@ -288,10 +300,10 @@ class KiraMap {
     return false;
   }
   keys() { return Array.from(this._m.keys()); }
-  valuesArr() { return Array.from(this._m.values()); }
+  valuesArr() { return Array.from(this._m.values(), kira_value_copy); }
   entries() {
     const out = [];
-    for (const [k, v] of this._m) out.push(new KiraT2(k, v));
+    for (const [k, v] of this._m) out.push(new KiraT2(k, kira_value_copy(v)));
     return out;
   }
   clear() { this._m.clear(); }
@@ -336,7 +348,7 @@ class KiraDeque {
   constructor() { this.values = new KiraList(); }
   size() { return this.values.size(); }
   isEmpty() { return this.values.isEmpty(); }
-  pushFront(value) { this.values.values.unshift(value); }
+  pushFront(value) { this.values.values.unshift(kira_value_copy(value)); }
   pushBack(value) { this.values.add(value); }
   popFront() {
     return this.size() === 0 ? kira_none() : kira_some(this.values.removeAt(0));

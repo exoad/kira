@@ -74,7 +74,7 @@ internal fun KiraJSCodeGenerator.emitAssignmentExpr(assignmentExpr: AssignmentEx
         val targetType = receiverTypeOf(assignmentExpr.target)
         assignmentExpr.target.accept(this)
         buffer.append(" = ")
-        if (isStructTypeName(targetType)) emitStructCopy(assignmentExpr.value) else assignmentExpr.value.accept(this)
+        emitValueForType(assignmentExpr.value, targetType)
     }
 
 internal fun KiraJSCodeGenerator.emitFunctionCallExpr(functionCallExpr: FunctionCallExpr) {
@@ -330,11 +330,7 @@ internal fun KiraJSCodeGenerator.emitPlaceAssignmentExpr(placeAssignmentExpr: Pl
         }
         placeAssignmentExpr.target.accept(this)
         buffer.append(" = ")
-        if (isStructTypeName(receiverTypeOf(placeAssignmentExpr.target))) {
-            emitStructCopy(placeAssignmentExpr.value)
-        } else {
-            placeAssignmentExpr.value.accept(this)
-        }
+        emitValueForType(placeAssignmentExpr.value, receiverTypeOf(placeAssignmentExpr.target))
     }
 
 /** `"text ${hole}"` as JS string concatenation, with Char and Bool rendered as Kira does. */
@@ -506,7 +502,7 @@ internal fun KiraJSCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitEx
                 if (index > 0) buffer.append(", ")
                 val value = given ?: fields[index].value
                 if (value != null) {
-                    if (isStructTypeName(typeNameOf(fields[index].type))) emitStructCopy(value) else value.accept(this)
+                    emitValueForType(value, typeNameOf(fields[index].type))
                 } else {
                     buffer.append("undefined")
                 }
@@ -613,7 +609,15 @@ internal fun KiraJSCodeGenerator.emitBuilderExpr(builderExpr: BuilderExpr) {
         buffer.append(if (list) "new KiraList([" else "[")
         builderExpr.elements.forEachIndexed { i, expr ->
             if (i > 0) buffer.append(", ")
-            expr.accept(this)
+            // KiraList's constructor copies each element; a native Arr holds values,
+            // so the emitter copies what each literal stores.
+            if (!list) {
+                buffer.append("kira_value_copy(")
+                expr.accept(this)
+                buffer.append(")")
+            } else {
+                expr.accept(this)
+            }
         }
         buffer.append(if (list) "])" else "]")
     }

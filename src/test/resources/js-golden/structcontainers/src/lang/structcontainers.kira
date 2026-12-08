@@ -1,0 +1,116 @@
+// A struct held in a container or a Maybe is a value: storing it copies it, reading it
+// out copies it again, and an Arr or a Maybe holding one is itself copied at a boundary.
+
+Pair: Struct {
+    pub a: Int32
+    pub b: Int32
+    pub sum: Int32 { 0 }
+
+    initially {
+        sum = a + b
+    }
+
+    pub bump: () Void {
+        a += 1
+        sum = a + b
+    }
+
+    pub total: () Int32 {
+        sum
+    }
+}
+
+touch: (p: Pair) Int32 {
+    p.bump()
+    p.total()
+}
+
+main: () Void {
+    println("list")
+    p: Pair { 1, 2 }
+    xs: List<Pair> { @listOf(p) }
+    p.bump()
+    println(xs.get(0).total())
+    println(touch(xs.get(0)))
+    println(xs.get(0).total())
+    q: Pair { 10, 20 }
+    xs.add(q)
+    q.bump()
+    println(xs.get(1).total())
+    xs.set(0, q)
+    q.bump()
+    println(xs.get(0).total())
+
+    println("map")
+    m: Map<Str, Pair> { Map<Str, Pair> { } }
+    m.put("k", q)
+    q.bump()
+    got: Pair { m.get("k").unwrap() }
+    got.bump()
+    println(m.get("k").unwrap().total())
+    println(got.total())
+    removed: Maybe<Pair> { m.remove("k") }
+    got.bump()
+    println(removed.unwrap().total())
+
+    println("set")
+    s: Set<Pair> { Set<Pair> { } }
+    s.add(q)
+    q.bump()
+    sarr: Arr<Pair> { s.toArr() }
+    println(sarr.get(0).total())
+
+    println("arr")
+    r: Pair { 100, 200 }
+    arr: Mutable<Arr<Pair>> { @arrOf(r) }
+    copy: Arr<Pair> { arr }
+    r.bump()
+    println(arr.get(0).total())
+    println(copy.get(0).total())
+    n: Pair { 1, 1 }
+    arr.set(0, n)
+    n.bump()
+    println(arr.get(0).total())
+    println(copy.get(0).total())
+    cloned: Arr<Pair> { arr.clone() }
+    n.bump()
+    println(cloned.get(0).total())
+    arr.set(0, n)
+    println(cloned.get(0).total())
+
+    println("stack")
+    st: Stack<Pair> { Stack<Pair> { } }
+    st.push(r)
+    r.bump()
+    println(st.peek().unwrap().total())
+    println(touch(st.pop().unwrap()))
+    println(st.size())
+
+    println("queue")
+    qu: Queue<Pair> { Queue<Pair> { } }
+    qu.enqueue(r)
+    r.bump()
+    println(qu.dequeue().unwrap().total())
+
+    println("deque")
+    dq: Deque<Pair> { Deque<Pair> { } }
+    dq.pushBack(r)
+    dq.pushFront(Pair { 5, 5 })
+    r.bump()
+    println(dq.popBack().unwrap().total())
+    println(dq.popFront().unwrap().total())
+
+    println("maybe")
+    mp: Maybe<Pair> { r }
+    r.bump()
+    println(mp.unwrap().total())
+    mp2: Maybe<Pair> { mp }
+    println(mp2.unwrap().total())
+    mm: Mutable<Maybe<Pair>> { r }
+    r.bump()
+    mm = r
+    r.bump()
+    println(mm.unwrap().total())
+    mm = null
+    println(mm.isNone())
+}

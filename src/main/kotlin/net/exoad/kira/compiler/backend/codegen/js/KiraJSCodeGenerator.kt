@@ -463,9 +463,6 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     internal fun isStructTypeName(typeName: String?): Boolean = typeName != null && structNames.contains(typeName)
 
-    /** True when [expr] evaluates to a value struct, which JS must copy at a value boundary. */
-    internal fun isStructValue(expr: Expr): Boolean = isStructTypeName(receiverTypeOf(expr))
-
     /** Emit [expr] as a fresh struct value; callers use this at every point C copies by value. */
     internal fun emitStructCopy(expr: Expr) {
         buffer.append("(")
@@ -473,8 +470,41 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         buffer.append(").__kira_copy()")
     }
 
+    /** Emit [expr] as a fresh value of [typeName], copying an Arr's or a Maybe's contents too. */
+    internal fun emitValueCopy(expr: Expr, typeName: String?) {
+        when {
+            isStructTypeName(typeName) -> emitStructCopy(expr)
+            typeName == "Arr" || typeName == "Maybe" -> {
+                buffer.append("kira_value_copy(")
+                expr.accept(this)
+                buffer.append(")")
+            }
+            else -> expr.accept(this)
+        }
+    }
+
+    /** Emit [expr] as a value of [typeName], wrapping a raw value into a Maybe where Kira coerces one. */
+    internal fun emitValueForType(expr: Expr, typeName: String?) {
+        if (typeName == "Maybe" && !producesMaybe(expr)) {
+            if (isNullValue(expr)) {
+                buffer.append("kira_none()")
+            } else {
+                buffer.append("kira_some(")
+                expr.accept(this)
+                buffer.append(")")
+            }
+            return
+        }
+        emitValueCopy(expr, typeName)
+    }
+
     internal fun emitCallArgument(expr: Expr) {
-        if (isStructValue(expr)) emitStructCopy(expr) else expr.accept(this)
+        val typeName = receiverTypeOf(expr)
+        when {
+            isStructTypeName(typeName) -> emitStructCopy(expr)
+            typeName == "Arr" || typeName == "Maybe" -> emitValueCopy(expr, typeName)
+            else -> expr.accept(this)
+        }
     }
 
     private val collectionMethods = setOf(
@@ -838,10 +868,11 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         if (recvType == "Arr") {
             when (methodName) {
                 "get" -> {
+                    buffer.append("kira_value_copy(")
                     nameExpr.origin.accept(this)
                     buffer.append("[")
                     args.getOrNull(0)?.accept(this)
-                    buffer.append("]")
+                    buffer.append("])")
                     return
                 }
                 "size" -> {
@@ -862,8 +893,9 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
                     return
                 }
                 "clone" -> {
+                    buffer.append("kira_value_copy(")
                     nameExpr.origin.accept(this)
-                    buffer.append(".slice()")
+                    buffer.append(")")
                     return
                 }
                 "set" -> {
@@ -872,8 +904,9 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
                     buffer.append("[")
                     args.getOrNull(0)?.accept(this)
                     buffer.append("] = ")
+                    buffer.append("kira_value_copy(")
                     args.getOrNull(1)?.accept(this)
-                    buffer.append(")")
+                    buffer.append("))")
                     return
                 }
             }
