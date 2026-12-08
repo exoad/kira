@@ -1,0 +1,7 @@
+hi kira, n=42
+flag=true ratio=1.5 ch=x
+KIRA
+4
+3
+b
+pad

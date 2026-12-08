@@ -42,6 +42,8 @@ codegen net.exoad.kira.suite.parser.IntrinsicSlotTest
 corpus net.exoad.kira.suite.parity.*
 corpus net.exoad.kira.suite.runtime.*
 corpus net.exoad.kira.suite.CliSuiteTest
+corpus net.exoad.kira.cgolden.*
+corpus net.exoad.kira.jsgolden.*
 # py: the py backend and every test that runs generated Python
 py net.exoad.kira.py.*
 py net.exoad.kira.cpp.JsonCorpusTest

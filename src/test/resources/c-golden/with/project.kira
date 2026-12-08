@@ -1,0 +1,8 @@
+PROJECT: Project { } with {
+    name = "golden.c.with"
+    srcDir = "src"
+    target = "c"
+    minify = false
+    types = "strict"
+    dependencies = @mapOf("kira_stdlib", "../../../../../kira")
+}

@@ -308,15 +308,16 @@ class RangeTest {
     // ---- C and JS ----------------------------------------------------------------------------
 
     @Test
-    fun cAndJsRefuseInAndARangeValueButKeepTheRangeLoop() {
+    fun cLowersInAndARangeValueWhileJsRefusesThem() {
         val tested = "f: (k: Int32) Bool {\n    k in 9..13\n}\n"
         val held = "f: () Int32 {\n    r: Range<Int32> { 1..4 }\n    0\n}\n"
+        val inOut = TestCompileSupport.transpileSnippetToC(tested, "test/main.kira")
+        assertTrue(inOut.contains("kira_range_contains") && inOut.contains("(Int64)(k)"), inOut)
+        val heldOut = TestCompileSupport.transpileSnippetToC(held, "test/main.kira")
+        assertTrue(heldOut.contains("((Range){") && heldOut.contains("(Int64)(1)"), heldOut)
         for ((source, what) in listOf(tested to "`in` outside a while-in loop", held to "a range as a value")) {
-            val refused = listOf(
-                assertThrows<UnsupportedConstruct> { TestCompileSupport.transpileSnippetToC(source, "test/main.kira") },
-                assertThrows<UnsupportedConstruct> { TestCompileSupport.transpileSnippetToJS(source, "test/main.kira") },
-            )
-            refused.forEach { assertTrue(it.message.orEmpty().contains(what), it.message) }
+            val e = assertThrows<UnsupportedConstruct> { TestCompileSupport.transpileSnippetToJS(source, "test/main.kira") }
+            assertTrue(e.message.orEmpty().contains(what), e.message)
         }
         val loop = "f: () Int32 {\n    t: Mutable<Int32> { 0 }\n    while i: Int32 in 0..3 {\n        t += i\n    }\n    t\n}\n"
         assertTrue(TestCompileSupport.transpileSnippetToC(loop, "test/main.kira").contains("i_more && i <= i_last"))

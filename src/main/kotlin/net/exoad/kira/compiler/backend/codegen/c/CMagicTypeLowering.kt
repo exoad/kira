@@ -34,6 +34,8 @@ object CMagicTypeLowering {
         // Fallible values: slot payloads, unwrapped back to the declared type
         "Maybe" to CMagicTypeBinding("Maybe"),
         "Result" to CMagicTypeBinding("Result"),
+        // A range value (`a..b`); the runtime keeps 64-bit integer ends.
+        "Range" to CMagicTypeBinding("Range"),
     )
 
     /** Container / wrapper types whose elements are erased to `KiraSlot`. */

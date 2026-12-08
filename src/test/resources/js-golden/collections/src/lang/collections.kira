@@ -1,0 +1,23 @@
+// List, Map and Set through the JS runtime, plus iteration over a List.
+
+main: () Void {
+    xs: List<Int32> { @listOf(1, 2, 3) }
+    println(xs.size())
+    println(xs.get(1))
+
+    m: Map<Str, Int32> { Map<Str, Int32> { } }
+    m.put("a", 1)
+    println(m.get("a").unwrapOr(0))
+
+    s: Set<Int32> { Set<Int32> { } }
+    s.add(2)
+    s.add(2)
+    s.add(7)
+    println(s.size())
+
+    total: Mutable<Int32> { 0 }
+    while x: Int32 in xs {
+        total = total + x
+    }
+    println(total)
+}

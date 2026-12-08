@@ -1484,7 +1484,10 @@ class ParserSuiteTest {
 
     /** Programs the C backend now lowers, by a fragment of the program. */
     private val cLowered =
-        listOf("c ? 1 : 2", "x > 0 ? 1 : 2", "p.x = 1", "this.x", "'a'", "@_static_assert")
+        listOf(
+            "c ? 1 : 2", "x > 0 ? 1 : 2", "p.x = 1", "this.x", "'a'", "@_static_assert",
+            "S: Struct", "n=\${n}", "initially", "P { x = 1 }", "g(1",
+        )
 
     private fun refusedOnC(program: String) = cLowered.none { program.contains(it) }
 
@@ -1533,6 +1536,14 @@ class ParserSuiteTest {
             "P: Mutable<Any> { a: Mutable<Int32> { 1 }\n b: Mutable<Int32> { 2 } }\nf: () Int32 { p: P { P { 5 } }\n p.b }"
         )
         assertTrue(defaultOut.contains("P_new(5, 2)"), defaultOut)
+        val structOut = emitC("S: Struct { pub x: Int32 { 1 } }")
+        assertTrue(structOut.contains("struct S") && structOut.contains("S_new"), structOut)
+        val interpolatedOut = emitC("f: (n: Int32) Str { \"n=\${n}\" }")
+        assertTrue(interpolatedOut.contains("kira_str_concat") && interpolatedOut.contains("kira_str_fromInt"), interpolatedOut)
+        val initiallyOut = emitC("P: Mutable<Any> { x: Mutable<Int32> { 0 }\n initially { x = 1 } }")
+        assertTrue(initiallyOut.contains("x = 1;"), initiallyOut)
+        val namedOut = emitC("P: Mutable<Any> { x: Mutable<Int32> { 0 } }\nf: () Void { p: P { x = 1 } }")
+        assertTrue(namedOut.contains("P_new(1)"), namedOut)
     }
 
     @Test

@@ -1,0 +1,14 @@
+// Interpolation rendering each scalar kind, and the Str methods the runtime backs.
+
+main: () Void {
+    name: Str { "kira" }
+    n: Int32 { 42 }
+    println("hi ${name}, n=${n}")
+    println("flag=${true} ratio=${1.5} ch=${'x'}")
+    println(name.toUpper())
+    println(name.length())
+    parts: List<Str> { "a,b,c".split(",") }
+    println(parts.size())
+    println(parts.get(1))
+    println("  pad  ".trim())
+}

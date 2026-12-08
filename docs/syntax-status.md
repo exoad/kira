@@ -1,10 +1,12 @@
 # Syntax status by target
 
-Measured 2026-11-01 with probe programs compiled on each target (`kira --target X`).
+Measured 2026-12-07 with probe programs compiled on each target (`kira --target X`).
 OK means it compiled. REFUSED means the backend stopped with an unsupported-construct
 diagnostic. ERROR means a type or rule error, which is the intended result for that program.
-The C rows for a ternary value, `this`, a char literal, a member store and a static assert
-are from the C backend's later work on those forms.
+The C rows for a ternary value, `this`, a char literal, a member store, a static assert,
+interpolation, named construction, `initially`, a statement `with`, a stored range and an
+omitted default argument are from the C backend's later work on those forms and its
+`c-golden` corpus.
 
 | construct | c | cpp | js | py |
 |---|---|---|---|---|
@@ -12,14 +14,16 @@ are from the C backend's later work on those forms.
 | `if` as a value, statement branches | REFUSED | OK | REFUSED | OK |
 | `if` as a value, single-expression arms | ERROR (use `?:`) | ERROR | ERROR | ERROR |
 | lambda literal `() Int32 { 2 }` | REFUSED | OK | REFUSED | OK |
-| struct declaration `P: Struct` | REFUSED | OK | REFUSED | OK |
+| struct declaration `P: Struct` | OK (non-generic) | OK | REFUSED | OK |
 | member assignment `p.x = 3` | OK | OK | REFUSED | OK |
 | `this` | OK | OK | REFUSED | OK |
 | char literal `'a'` | OK | OK | REFUSED | OK |
-| interpolated string `"${n}"` | REFUSED | OK | REFUSED | OK |
-| `with` builder | REFUSED | REFUSED | REFUSED | OK |
-| named construction `P { x = 7 }` | REFUSED | OK | REFUSED | OK |
-| `initially` block | REFUSED | OK | REFUSED | OK |
+| interpolated string `"${n}"` | OK | OK | REFUSED | OK |
+| `with` builder | OK (statement) | REFUSED | REFUSED | OK |
+| named construction `P { x = 7 }` | OK | OK | REFUSED | OK |
+| `initially` block | OK | OK | REFUSED | OK |
+| range value `r: Range<Int32> { 2..5 }` | OK | OK | REFUSED | OK |
+| call omitting a default-valued parameter | OK | OK | REFUSED | OK |
 | `try` as a value | REFUSED | REFUSED | REFUSED | OK |
 | `@_static_assert` | OK | OK | REFUSED | OK |
 | trait declaration | OK | OK | OK | REFUSED |
@@ -27,14 +31,24 @@ are from the C backend's later work on those forms.
 
 ## Gaps
 
+- C refuses a lambda literal, a `try` used as a value, a conformance test (`x == T`), a
+  const type argument, a call-site `mut` argument, the `@_set`/`@_map` builders, and a
+  `with` used as a value. A C `struct` is supported when it is non-generic, implements no
+  trait, and holds only scalar or `Str` fields (a class- or container-typed field would be
+  a value copy sharing its storage); a generic struct is refused. A C `Range` stores 64-bit
+  integer ends, so a floating-point range value is refused rather than truncated.
 - The JS backend refuses the forms C has since taken on: a ternary value, `this`, a char
-  literal, a member store and a static assert. C is the target that matters for the Pico,
-  so the forms still refused on C are its work list.
-- `with` lowers only on py, and only at module level on cpp. A `with` inside a function is
-  refused by cpp.
+  literal, a member store, a static assert, interpolation, named construction, `initially`,
+  `with`, a stored range and an omitted default argument. C is the target that matters for
+  the Pico, so the forms still refused on C are its work list.
+- `with` lowers only on py, on C in statement position, and at module level on cpp. A `with`
+  inside a function is refused by cpp.
 - `try` as a value lowers only on py.
 - Traits do not lower on py.
 - A `with` builder needs every field declared `Mutable`, or the rule error follows.
+- The C golden corpus (`src/test/resources/c-golden`) and the JS one (`js-golden`) run the
+  emitted program on the host C compiler and Node; a host without either skips them loudly,
+  and `KIRA_REQUIRE_TOOLCHAINS=1` turns that skip into a failure.
 
 ## Known from the libraries
 
@@ -57,4 +71,6 @@ are from the C backend's later work on those forms.
 
 ## Tests
 
-- `./gradlew test` runs 2165 tests, all passing on Windows.
+- `./gradlew test` runs the whole suite, including the `c-golden` and `js-golden` corpora
+  when a host C compiler and Node are present. `./gradlew checkStages` checks that every
+  test class sits in exactly one CI stage.

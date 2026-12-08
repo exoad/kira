@@ -27,8 +27,17 @@ import java.io.File
 import java.nio.file.Files
 
 internal fun KiraCCodeGenerator.emitBinaryExpr(binaryExpr: BinaryExpr) {
-        // `x in r` and a range as a value need the typed model, which this backend does not read.
+        // `x in r` is the Range's containment test; `x in a..b` builds the range in place.
         if (binaryExpr.operator == BinaryOp.IN) {
+            val rhs = binaryExpr.rightExpr
+            if (rhs is RangeExpr || receiverTypeOf(rhs) == "Range") {
+                buffer.append("kira_range_contains(")
+                rhs.accept(this)
+                buffer.append(", (Int64)(")
+                binaryExpr.leftExpr.accept(this)
+                buffer.append("))")
+                return
+            }
             throw UnsupportedConstruct(binaryExpr, "`in` outside a while-in loop (x in a..b, x in r)", targetName)
         }
         val opName = OperatorIntrinsics.binaryName(binaryExpr.operator)
@@ -79,6 +88,12 @@ internal fun KiraCCodeGenerator.emitFunctionCallExpr(functionCallExpr: FunctionC
         }
 
         val rawName = functionLikeName(nameExpr)
+        // Inside `recv with { ... }`, a bare call of one of the receiver's members is that member.
+        val withReceiver = withReceivers.lastOrNull()
+        if (nameExpr is Identifier && withReceiver?.type != null && isMemberOf(withReceiver.type, rawName)) {
+            emitMethodCall(functionCallExpr, MemberAccessExpr(withReceiver.expr, nameExpr))
+            return
+        }
         if (isPrintLike(rawName)) {
             emitPrintCall(rawName, boundArguments(functionCallExpr, rawName, null))
             return
@@ -121,7 +136,8 @@ internal fun KiraCCodeGenerator.emitFunctionCallExpr(functionCallExpr: FunctionC
         val args = boundArguments(
             functionCallExpr,
             rawName,
-            functionParamNames[rawName] ?: functionParamNames[functionName]
+            functionParamNames[rawName] ?: functionParamNames[functionName],
+            functionParamDefaults[rawName] ?: functionParamDefaults[functionName],
         )
         buffer.append(functionName)
         buffer.append("(")
@@ -148,8 +164,17 @@ internal fun KiraCCodeGenerator.emitMethodCall(functionCallExpr: FunctionCallExp
         val args = boundArguments(
             functionCallExpr,
             methodName,
-            traitSig?.paramNames ?: mangled?.let { methodParamNames[it] }
+            traitSig?.paramNames ?: mangled?.let { methodParamNames[it] },
+            mangled?.let { methodParamDefaults[it] },
         )
+        if (recvType == "Range" && methodName == "contains" && args.size == 1) {
+            buffer.append("kira_range_contains(")
+            nameExpr.origin.accept(this)
+            buffer.append(", (Int64)(")
+            args[0].accept(this)
+            buffer.append("))")
+            return
+        }
         if (tryEmitCollectionMethod(methodName, nameExpr.origin, args)) {
             return
         }
@@ -259,7 +284,7 @@ private fun KiraCCodeGenerator.emitMagicHelper(member: CompilationUnit.BodiedMag
     }
 
 internal fun KiraCCodeGenerator.emitThisExpr(thisExpr: ThisExpr) {
-        buffer.append(if (magicSelfType != null) "self" else "this")
+        buffer.append(if (magicSelfType != null) "self" else fieldReceiverName)
     }
 
 /**
@@ -324,12 +349,26 @@ internal fun KiraCCodeGenerator.emitIntrinsicExpr(intrinsicExpr: IntrinsicExpr) 
  * ARC field keeps its retain. A compound operator on a place is not lowered.
  */
 internal fun KiraCCodeGenerator.emitPlaceAssignmentExpr(placeAssignmentExpr: PlaceAssignmentExpr) {
-        if (placeAssignmentExpr.operator != null) {
-            throw UnsupportedConstruct(
-                placeAssignmentExpr,
-                "a compound assignment to a member or index place",
-                targetName
-            )
+        val operator = placeAssignmentExpr.operator
+        if (operator != null) {
+            val targetType = receiverTypeOf(placeAssignmentExpr.target)
+            if (targetType != null && userClassNames.contains(targetType)) {
+                throw UnsupportedConstruct(
+                    placeAssignmentExpr,
+                    "a compound assignment to a class-typed place (its operator overload would have to run)",
+                    targetName
+                )
+            }
+            if (operator == BinaryOp.USHR) {
+                placeAssignmentExpr.target.accept(this)
+                buffer.append(" = ")
+                emitLogicalShiftRight(placeAssignmentExpr.target, placeAssignmentExpr.value)
+                return
+            }
+            placeAssignmentExpr.target.accept(this)
+            buffer.append(" ${binaryOpSymbol(operator)}= ")
+            placeAssignmentExpr.value.accept(this)
+            return
         }
         storeInto(placeAssignmentExpr.target, owned = !isBorrowedRef(placeAssignmentExpr.value)) {
             placeAssignmentExpr.value.accept(this)
@@ -373,7 +412,8 @@ internal fun KiraCCodeGenerator.emitMemberAccessExpr(memberAccessExpr: MemberAcc
         val originType = receiverTypeOf(origin)
         // A method's `this` is a pointer; a magic type's body reads its `self` by value.
         val hostThis = origin is ThisExpr && magicSelfType == null
-        buffer.append(if (hostThis || (originType != null && userClassNames.contains(originType))) "->" else ".")
+        val arrow = (hostThis && fieldReceiverArrow) || (originType != null && userClassNames.contains(originType))
+        buffer.append(if (arrow) "->" else ".")
         val prev = suppressThisRewrite
         suppressThisRewrite = true
         member.accept(this)
@@ -382,6 +422,20 @@ internal fun KiraCCodeGenerator.emitMemberAccessExpr(memberAccessExpr: MemberAcc
 
 internal fun KiraCCodeGenerator.emitIdentifier(identifier: Identifier) {
         val name = identifier.value
+        // Inside `recv with { ... }`, a bare field of the receiver is that field. The receiver
+        // expression itself is exempt, or `items with { add(1) }` would read `items->items`.
+        val withReceiver = withReceivers.lastOrNull()
+        if (withReceiver?.type != null &&
+            withReceiver.expr !== identifier &&
+            !suppressThisRewrite &&
+            !knownValueTypes.containsKey(name) &&
+            classFieldsFor(withReceiver.type).any { it.first == name }
+        ) {
+            withReceiver.expr.accept(this)
+            buffer.append(if (userClassNames.contains(withReceiver.type)) "->" else ".")
+            buffer.append(cName(name))
+            return
+        }
         // Inside a method body, bare field names become this->field.
         // Skip when we are already emitting the member side of a MemberAccess
         // (nested.field must stay ".field", not ".this->field").
@@ -391,7 +445,8 @@ internal fun KiraCCodeGenerator.emitIdentifier(identifier: Identifier) {
             fieldTypes.containsKey(name) &&
             !knownValueTypes.containsKey(name)
         ) {
-            buffer.append("this->")
+            buffer.append(fieldReceiverName)
+            buffer.append(if (fieldReceiverArrow) "->" else ".")
             buffer.append(cName(name))
             return
         }
@@ -399,8 +454,20 @@ internal fun KiraCCodeGenerator.emitIdentifier(identifier: Identifier) {
     }
 
 internal fun KiraCCodeGenerator.emitRangeExpr(rangeExpr: RangeExpr) {
-        // A while-in loop's own range never reaches here; any other is a Range value.
-        throw UnsupportedConstruct(rangeExpr, "a range as a value (a..b outside a while-in loop's head)", targetName)
+        // A while-in loop's own range never reaches here; any other is a Range value. The
+        // runtime stores 64-bit integer ends, so a float range is refused rather than truncated.
+        val floatEnds = scalarTypeOf(rangeExpr.begin) in setOf("Float32", "Float64") ||
+            scalarTypeOf(rangeExpr.end) in setOf("Float32", "Float64")
+        if (floatEnds) {
+            throw UnsupportedConstruct(rangeExpr, "a floating-point range value (C stores Range ends as Int64)", targetName)
+        }
+        buffer.append("((Range){ (Int64)(")
+        rangeExpr.begin.accept(this)
+        buffer.append("), (Int64)(")
+        rangeExpr.end.accept(this)
+        buffer.append("), ")
+        buffer.append(if (rangeExpr.exclusive) "true" else "false")
+        buffer.append(" })")
     }
 
 internal fun KiraCCodeGenerator.emitArrayIndexExpr(arrayIndexExpr: ArrayIndexExpr) {
@@ -455,45 +522,78 @@ internal fun KiraCCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitExp
             objectInitExpr.value.accept(this)
             return
         }
-        if (objectInitExpr.namedArgs.isNotEmpty()) {
-            throw UnsupportedConstruct(objectInitExpr, "named construction 'T { field = value }'", targetName)
-        }
         val baseName = baseTypeNameOf(objectInitExpr.typeName)
         val typeName = typeNameOf(objectInitExpr.typeName)
         // User classes (concrete + specialized) construct via ARC factory: Class_new(...)
-        if (userClassNames.contains(typeName) || genericClassTemplates.containsKey(baseName)) {
-            val fieldTypes = userClassFields[typeName].orEmpty()
+        if (userClassNames.contains(typeName) || genericClassTemplates.containsKey(baseName) || structNames.contains(typeName)) {
+            val fieldTypes = classFieldsFor(typeName, baseName)
+            val defaults = classDefaultsFor(typeName, baseName)
+            // Positional values take the leading fields; a named value takes the field it names.
+            // Anything left out takes that field's declared value, so `P { y = 2 }` works.
+            val args = arrayOfNulls<Expr>(fieldTypes.size)
+            objectInitExpr.positionalArgs.forEachIndexed { index, arg ->
+                if (index >= args.size) {
+                    throw UnsupportedConstruct(
+                        objectInitExpr,
+                        "a construction with more values than '$typeName' has fields",
+                        targetName
+                    )
+                }
+                args[index] = arg
+            }
+            objectInitExpr.namedArgs.forEach { named ->
+                val index = fieldTypes.indexOfFirst { it.first == named.name.value }
+                if (index < 0) {
+                    throw UnsupportedConstruct(
+                        objectInitExpr,
+                        "named construction '$typeName { ${named.name.value} = ... }' names no field",
+                        targetName
+                    )
+                }
+                if (args[index] != null) {
+                    throw UnsupportedConstruct(objectInitExpr, "constructed field '${named.name.value}' twice", targetName)
+                }
+                args[index] = named.value
+            }
             buffer.append(typeName)
             buffer.append("_new(")
-            objectInitExpr.positionalArgs.forEachIndexed { i, arg ->
-                if (i > 0) buffer.append(", ")
-                // A field takes ownership of what it holds, so each class-typed
-                // argument must arrive with a +1. Fresh temporaries already have
-                // one; a borrowed local needs a retain first.
-                val fieldType = fieldTypes.getOrNull(i)?.second
-                if (fieldType != null && userClassNames.contains(fieldType) && isBorrowedRef(arg)) {
-                    buffer.append("(")
-                    buffer.append(mapTypeName(fieldType))
-                    buffer.append(")kira_rc_retained(")
-                    arg.accept(this)
-                    buffer.append(")")
-                } else {
-                    arg.accept(this)
-                }
-            }
-            // A construction may stop early: each field it leaves out takes its declared value.
-            fieldTypes.indices.drop(objectInitExpr.positionalArgs.size).forEach { index ->
-                val defaultValue = userClassDefaults[typeName].orEmpty().getOrNull(index)
+            args.forEachIndexed { index, given ->
+                if (index > 0) buffer.append(", ")
+                val value = given ?: defaults.getOrNull(index)
                     ?: throw UnsupportedConstruct(
                         objectInitExpr,
                         "a construction without field '${fieldTypes[index].first}'",
                         targetName
                     )
-                if (index > 0) buffer.append(", ")
-                defaultValue.accept(this)
+                // A field takes ownership of what it holds, so each class-typed
+                // argument must arrive with a +1. Fresh temporaries already have
+                // one; a borrowed local needs a retain first.
+                val fieldType = fieldTypes.getOrNull(index)?.second
+                if (given != null && fieldType != null && userClassNames.contains(fieldType) && isBorrowedRef(given)) {
+                    buffer.append("(")
+                    buffer.append(mapTypeName(fieldType))
+                    buffer.append(")kira_rc_retained(")
+                    given.accept(this)
+                    buffer.append(")")
+                } else {
+                    value.accept(this)
+                }
             }
             buffer.append(")")
             return
+        }
+        // A value block around a container expression (`List<Str> { s.split(",") }`) is
+        // the value itself, not a C compound literal: the block only groups the initializer.
+        if (objectInitExpr.namedArgs.isEmpty() &&
+            objectInitExpr.positionalArgs.size == 1 &&
+            baseName in CMagicTypeLowering.slotContainers &&
+            receiverTypeOf(objectInitExpr.positionalArgs.single()) == baseName
+        ) {
+            objectInitExpr.positionalArgs.single().accept(this)
+            return
+        }
+        if (objectInitExpr.namedArgs.isNotEmpty()) {
+            throw UnsupportedConstruct(objectInitExpr, "named construction 'T { field = value }'", targetName)
         }
         // Empty container constructors use runtime helpers.
         if (objectInitExpr.positionalArgs.isEmpty()) {
@@ -545,9 +645,7 @@ internal fun KiraCCodeGenerator.emitIntegerLiteral(integerLiteral: IntegerLitera
     }
 
 internal fun KiraCCodeGenerator.emitStringLiteral(stringLiteral: StringLiteral) {
-        buffer.append("\"")
-        buffer.append(escapeCString(stringLiteral.value))
-        buffer.append("\"")
+        appendCString(stringLiteral.value)
     }
 
 internal fun KiraCCodeGenerator.emitFunctionDefExpr(functionDefExpr: FunctionDefExpr) {
@@ -580,4 +678,103 @@ internal fun KiraCCodeGenerator.emitBuilderExpr(builderExpr: BuilderExpr) {
 
 internal fun KiraCCodeGenerator.emitType(type: Type) {
         buffer.append(mapTypeName(typeNameOf(type)))
+    }
+
+/**
+ * A statement-position `recv with { ... }`: the receiver is named, not copied, so a block's
+ * bare member calls edit the caller's List, Map, Set or class in place. The block is emitted
+ * in its own C scope; the value (the receiver) is discarded like any bare statement value.
+ */
+internal fun KiraCCodeGenerator.emitWithStatement(withExpr: WithExpr) {
+        val receiver = withExpr.receiver
+        if (receiver !is Identifier && receiver !is MemberAccessExpr && receiver !is ThisExpr) {
+            throw UnsupportedConstruct(
+                withExpr,
+                "a `with` over a value that is not a name or field (the receiver must be evaluated once)",
+                targetName,
+            )
+        }
+        val type = when (receiver) {
+            is ThisExpr -> currentMethodClass ?: magicSelfType
+            else -> receiverTypeOf(receiver)
+        } ?: throw UnsupportedConstruct(withExpr, "a `with` whose receiver type the C backend cannot name", targetName)
+        appendIndentedLine("{")
+        indentLevel++
+        pushArcScope()
+        withReceivers.addLast(KiraCCodeGenerator.WithReceiver(receiver, type))
+        withExpr.body.forEach { it.accept(this) }
+        withReceivers.removeLast()
+        popArcScope(terminated = endsWithReturn(withExpr.body))
+        indentLevel--
+        appendIndentedLine("}")
+    }
+
+/**
+ * `"text ${hole} text"` as nested `kira_str_concat` calls, with every hole rendered to a Str
+ * first. C has no generic value-to-text conversion, so a hole of a type with no rendering is
+ * refused rather than printed as a pointer or a raw bit pattern.
+ */
+internal fun KiraCCodeGenerator.emitInterpolatedStringLiteral(literal: InterpolatedStringLiteral) {
+        val parts = literal.parts.filterNot { it is InterpolationPart.Text && it.text.isEmpty() }
+        if (parts.isEmpty()) {
+            appendCString("")
+            return
+        }
+        fun emitFrom(index: Int) {
+            if (index == parts.lastIndex) {
+                emitInterpolationPiece(parts[index])
+                return
+            }
+            buffer.append("kira_str_concat(")
+            emitInterpolationPiece(parts[index])
+            buffer.append(", ")
+            emitFrom(index + 1)
+            buffer.append(")")
+        }
+        emitFrom(0)
+    }
+
+private fun KiraCCodeGenerator.emitInterpolationPiece(part: InterpolationPart) {
+        when (part) {
+            is InterpolationPart.Text -> appendCString(part.text)
+            is InterpolationPart.Hole -> emitInterpolationHole(part.expr)
+        }
+    }
+
+private fun KiraCCodeGenerator.emitInterpolationHole(expr: Expr) {
+        when (val type = scalarTypeOf(expr)) {
+            "Str" -> expr.accept(this)
+            "Char" -> {
+                buffer.append("kira_str_fromChar(")
+                expr.accept(this)
+                buffer.append(")")
+            }
+            "Bool" -> {
+                buffer.append("kira_str_fromBool(")
+                expr.accept(this)
+                buffer.append(")")
+            }
+            "Int8", "Int16", "Int32", "Int64",
+            "UInt8", "UInt16", "UInt32", "UInt64" -> {
+                buffer.append("kira_str_fromInt((Int64)(")
+                expr.accept(this)
+                buffer.append("))")
+            }
+            "Float32", "Float64" -> {
+                buffer.append("kira_str_fromFloat((Float64)(")
+                expr.accept(this)
+                buffer.append("))")
+            }
+            else -> throw UnsupportedConstruct(
+                expr,
+                "an interpolation hole of type '${type ?: "unknown"}' (C renders Str, Char, Bool, the integer types and the float types)",
+                targetName,
+            )
+        }
+    }
+
+internal fun KiraCCodeGenerator.appendCString(value: String) {
+        buffer.append('"')
+        buffer.append(escapeCString(value))
+        buffer.append('"')
     }

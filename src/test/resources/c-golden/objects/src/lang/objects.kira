@@ -1,0 +1,33 @@
+// A class constructor with omitted field values, a default method parameter and an initially block.
+
+Point: Mutable<Any> {
+    pub x: Int32
+    pub y: Int32
+    pub label: Str { "p" }
+
+    pub sum: () Int32 {
+        x + y
+    }
+
+    pub shift: (dx: Int32, dy: Int32 = 1) Void {
+        x = x + dx
+        y = y + dy
+    }
+
+    initially {
+        x = x + 100
+    }
+}
+
+main: () Void {
+    p: Point { Point { x = 2, y = 3 } }
+    println(p.sum())
+    println(p.x)
+    println(p.y)
+    println(p.label)
+    p.shift(5)
+    println(p.sum())
+    q: Point { Point { 1, 2, "q" } }
+    println(q.label)
+    println(q.sum())
+}

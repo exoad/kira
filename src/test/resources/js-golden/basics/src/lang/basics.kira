@@ -1,0 +1,35 @@
+// Functions, branches, Str methods, a List and a Map on the JS target.
+
+twice: (n: Int32) Int32 {
+    n * 2
+}
+
+classify: (n: Int32) Str {
+    out: Mutable<Str> { "pos" }
+    if n < 0 {
+        out = "neg"
+    } else if n == 0 {
+        out = "zero"
+    }
+    out
+}
+
+main: () Void {
+    println(twice(21))
+    println(classify(0))
+    padded: Str { "  Kira  " }
+    trimmed: Str { padded.trim() }
+    println(trimmed.toLower())
+    xs: List<Int32> { @listOf(1, 2, 3) }
+    xs.add(4)
+    println(xs.size())
+    println(xs.get(2))
+    m: Map<Str, Int32> { Map<Str, Int32> { } }
+    m.put("a", 1)
+    println(m.get("a").unwrapOr(0))
+    total: Mutable<Int32> { 0 }
+    while x: Int32 in xs {
+        total = total + x
+    }
+    println(total)
+}

@@ -179,9 +179,6 @@ internal fun KiraCCodeGenerator.emitFunctionDecl(functionDecl: FunctionDecl) {
     }
 
 internal fun KiraCCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
-        if (classDecl.initially != null) {
-            throw UnsupportedConstruct(classDecl, "a class with an 'initially' block", targetName)
-        }
         if (isMagicDecl(classDecl)) {
             return
         }
@@ -230,6 +227,9 @@ internal fun KiraCCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
                 method.def.parameters.map { typeNameOf(it.typeSpecifier) },
                 method.def.parameters.map { it.name.value },
             )
+            if (method.def.parameters.any { it.defaultValue != null }) {
+                methodParamDefaults[mangled] = method.def.parameters
+            }
             userSymbols.add(methodName)
             method.def.parameters.forEach { userSymbols.add(it.name.value) }
 
@@ -249,7 +249,9 @@ internal fun KiraCCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
             indentLevel++
             // Parameters are locals for this body
             method.def.parameters.forEach { param ->
-                knownValueTypes[param.name.value] = typeNameOf(param.typeSpecifier)
+                val paramType = typeNameOf(param.typeSpecifier)
+                knownValueTypes[param.name.value] = paramType
+                recordContainerTypeArgs(param.name.value, paramType, param.typeSpecifier)
             }
             pushArcScope()
             currentMethodClass = className
@@ -268,8 +270,9 @@ internal fun KiraCCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
             buffer.appendLine()
         }
 
-        // ARC factory: Class_new(field args...) -> heap-allocated Class* with RC=1
-        if (!fields.isEmpty()) {
+        // ARC factory: Class_new(field args...) -> heap-allocated Class* with RC=1.
+        // A fieldless class gets one too, so `T { }` is constructible and `initially` can run.
+        run {
             userSymbols.add("${className}_new")
             userSymbols.add("${className}_finalize")
             emitClassFinalizer(
@@ -308,7 +311,147 @@ internal fun KiraCCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
                 buffer.append(cName(field.name.value))
                 buffer.appendLine(";")
             }
+            emitInitially(className, classDecl.initially, receiverName = "self")
             appendIndentedLine("return self;")
+            indentLevel--
+            appendIndentedLine("}")
+            buffer.appendLine()
+        }
+    }
+
+internal fun KiraCCodeGenerator.emitStructDecl(structDecl: StructDecl) {
+        val base = baseTypeNameOf(structDecl.name)
+        if (isMagicDecl(structDecl) || base == "Range") return
+        if (structDecl.name.children.isNotEmpty()) {
+            throw UnsupportedConstruct(structDecl, "a generic struct declaration", targetName)
+        }
+        if (structDecl.traits.isNotEmpty()) {
+            throw UnsupportedConstruct(structDecl, "a struct implementing a trait", targetName)
+        }
+        val fields = structDecl.members.filterIsInstance<VariableDecl>()
+        fields.forEach { field ->
+            val fieldType = typeNameOf(field.type)
+            if (userClassNames.contains(fieldType) || fieldType in disposableContainers || structNames.contains(fieldType)) {
+                throw UnsupportedConstruct(
+                    structDecl,
+                    "a struct field of type '$fieldType' (a value copy would share its storage)",
+                    targetName,
+                )
+            }
+        }
+        val className = typeNameOf(structDecl.name)
+        structNames.add(className)
+        structFields[className] = fields.map { it.name.value to typeNameOf(it.type) }
+        structDefaults[className] = fields.map { it.value }
+        userSymbols.add(className)
+        userSymbols.add("${className}_new")
+
+        appendIndented("struct ")
+        buffer.appendLine(className)
+        appendIndentedLine("{")
+        indentLevel++
+        if (fields.isEmpty()) {
+            appendIndentedLine("Utf8 _empty;")
+        } else {
+            fields.forEach { field ->
+                fieldTypes[field.name.value] = typeNameOf(field.type)
+                userSymbols.add(cName(field.name.value))
+                appendIndented("")
+                buffer.append(mapTypeName(typeNameOf(field.type)))
+                buffer.append(" ")
+                buffer.append(cName(field.name.value))
+                buffer.appendLine(";")
+            }
+        }
+        indentLevel--
+        appendIndentedLine("};")
+        buffer.appendLine()
+
+        // Value factory: fields by value (the construction fills declared defaults), then
+        // `initially`; the result is the struct itself, not a heap object.
+        appendIndented("simple ")
+        buffer.append(className)
+        buffer.append(" ")
+        buffer.append(className)
+        buffer.append("_new(")
+        if (fields.isEmpty()) {
+            buffer.append("Void")
+        } else {
+            fields.forEachIndexed { index, field ->
+                if (index > 0) buffer.append(", ")
+                buffer.append(mapTypeName(typeNameOf(field.type)))
+                buffer.append(" ")
+                buffer.append(cName(field.name.value))
+            }
+        }
+        buffer.appendLine(")")
+        appendIndentedLine("{")
+        indentLevel++
+        appendIndented(className)
+        buffer.appendLine(" self;")
+        fields.forEach { field ->
+            appendIndented("self.")
+            buffer.append(cName(field.name.value))
+            buffer.append(" = ")
+            buffer.append(cName(field.name.value))
+            buffer.appendLine(";")
+        }
+        if (fields.isEmpty()) appendIndentedLine("self._empty = 0;")
+        emitInitially(className, structDecl.initially, receiverName = "self", receiverArrow = false)
+        appendIndentedLine("return self;")
+        indentLevel--
+        appendIndentedLine("}")
+        buffer.appendLine()
+
+        structDecl.members.filterIsInstance<FunctionDecl>().forEach { method ->
+            if (method.isStub()) return@forEach
+            val methodName = functionLikeName(method.name)
+            val returnTypeName = typeNameOf(method.def.returnTypeSpecifier)
+            val mangled = registerMethod(
+                className,
+                methodName,
+                returnTypeName,
+                method.def.parameters.map { typeNameOf(it.typeSpecifier) },
+                method.def.parameters.map { it.name.value },
+            )
+            if (method.def.parameters.any { it.defaultValue != null }) {
+                methodParamDefaults[mangled] = method.def.parameters
+            }
+            userSymbols.add(methodName)
+            method.def.parameters.forEach { userSymbols.add(it.name.value) }
+
+            appendIndented("")
+            buffer.append(mapTypeName(returnTypeName))
+            buffer.append(" ")
+            buffer.append(mangled)
+            buffer.append("(")
+            buffer.append(className)
+            buffer.append("* this")
+            method.def.parameters.forEach { param ->
+                buffer.append(", ")
+                param.accept(this)
+            }
+            buffer.appendLine(")")
+            appendIndentedLine("{")
+            indentLevel++
+            method.def.parameters.forEach { param ->
+                val paramType = typeNameOf(param.typeSpecifier)
+                knownValueTypes[param.name.value] = paramType
+                recordContainerTypeArgs(param.name.value, paramType, param.typeSpecifier)
+            }
+            pushArcScope()
+            currentMethodClass = className
+            fieldReceiverName = "this"
+            fieldReceiverArrow = true
+            val savedReturnType = currentReturnType
+            currentReturnType = returnTypeName
+            method.def.body?.forEach { it.accept(this) }
+            currentReturnType = savedReturnType
+            currentMethodClass = null
+            fieldReceiverName = "this"
+            fieldReceiverArrow = true
+            popArcScope(terminated = endsWithReturn(method.def.body))
+            method.def.parameters.forEach { param -> knownValueTypes.remove(param.name.value) }
             indentLevel--
             appendIndentedLine("}")
             buffer.appendLine()

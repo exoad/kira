@@ -120,6 +120,46 @@ internal fun KiraCCodeGenerator.emitReturnStatement(returnStatement: ReturnState
 internal fun KiraCCodeGenerator.emitInIterationStatement(inIterationStatement: InIterationStatement) {
         val iterExpr = inIterationStatement.inIterationExpr
         val target = iterExpr.target
+        // A stored Range value: read it once, then walk it the way the literal range is walked.
+        // The runtime holds Int64 ends, so a float range is refused rather than truncated.
+        if (target !is RangeExpr && receiverTypeOf(target) == "Range") {
+            val element = (target as? Identifier)?.value?.let { rangeTypeArgs[it] }
+            if (element in setOf("Float32", "Float64")) {
+                throw UnsupportedConstruct(target, "iteration over a floating-point Range", targetName)
+            }
+            val declared = iterExpr.declaredType?.let { typeNameOf(it) }
+            if (declared in setOf("Float32", "Float64")) {
+                throw UnsupportedConstruct(target, "iteration with a floating-point loop variable over a Range", targetName)
+            }
+            val cType = declared?.let { mapTypeName(it) } ?: "Int32"
+            val serial = forInSerial++
+            val range = "kira_range$serial"
+            val name = cName(iterExpr.initializer.value)
+            appendIndentedLine("{")
+            indentLevel++
+            appendIndented("Range $range = ")
+            target.accept(this)
+            buffer.appendLine(";")
+            appendIndented("$cType $name = ($cType)$range.begin;")
+            buffer.appendLine()
+            appendIndentedLine("_Bool ${name}_more = 1;")
+            appendIndented(
+                "for(; ${name}_more && ($range.exclusive ? $name < ($cType)$range.end : $name <= ($cType)$range.end); " +
+                    "${name}_more = $name != ($cType)$range.end && (++$name, 1))"
+            )
+            buffer.appendLine()
+            appendIndentedLine("{")
+            indentLevel++
+            pushArcScope()
+            if (declared != null) knownValueTypes[iterExpr.initializer.value] = declared
+            inIterationStatement.body.forEach { it.accept(this) }
+            popArcScope(terminated = endsWithReturn(inIterationStatement.body))
+            indentLevel--
+            appendIndentedLine("}")
+            indentLevel--
+            appendIndentedLine("}")
+            return
+        }
         if (target is RangeExpr) {
             val name = cName(iterExpr.initializer.value)
             val declared = iterExpr.declaredType?.let { typeNameOf(it) }

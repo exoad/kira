@@ -265,20 +265,20 @@ typedef struct Maybe
 simple Maybe Maybe_some(KiraSlot v) { Maybe m; m.value = v; m.present = true;  return m; }
 simple Maybe Maybe_none(Void)       { Maybe m; m.value = 0; m.present = false; return m; }
 
-simple Bool     Maybe_isSome(Maybe* m) { return m->present; }
-simple Bool     Maybe_isNone(Maybe* m) { return !m->present; }
-simple KiraSlot Maybe_unwrap(Maybe* m)
+simple Bool     Maybe_isSome(Maybe m) { return m.present; }
+simple Bool     Maybe_isNone(Maybe m) { return !m.present; }
+simple KiraSlot Maybe_unwrap(Maybe m)
 {
-    if (!m->present)
+    if (!m.present)
     {
         fprintf(stderr, "kira: unwrap() on a None Maybe\n");
         abort();
     }
-    return m->value;
+    return m.value;
 }
-simple KiraSlot Maybe_unwrapOr(Maybe* m, KiraSlot fallback)
+simple KiraSlot Maybe_unwrapOr(Maybe m, KiraSlot fallback)
 {
-    return m->present ? m->value : fallback;
+    return m.present ? m.value : fallback;
 }
 
 typedef struct Result
@@ -310,6 +310,26 @@ simple KiraSlot Result_unwrapErr(Result* r)
         abort();
     }
     return r->error;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Range: `a..b` / `a..<b` as a value (kira.range's Range<T>)                  */
+/*                                                                            */
+/* The baseline represents a Range with 64-bit integer ends. Codegen refuses   */
+/* a float range rather than truncate it.                                      */
+/* -------------------------------------------------------------------------- */
+
+typedef struct Range
+{
+    Int64 begin;
+    Int64 end;
+    Bool  exclusive;
+} Range;
+
+simple Bool kira_range_contains(Range r, Int64 value)
+{
+    return r.exclusive ? (value >= r.begin && value < r.end)
+                       : (value >= r.begin && value <= r.end);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -432,6 +452,53 @@ simple Int64 Str_hashCode(Str s)
         s++;
     }
     return (Int64)h;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Interpolation                                                              */
+/*                                                                            */
+/* Codegen folds "text ${hole}" into nested kira_str_concat calls; each hole    */
+/* reaches here already rendered as a Str by one of the kira_str_from helpers. */
+/* -------------------------------------------------------------------------- */
+
+simple Str kira_str_concat(Str a, Str b)
+{
+    Int32 an = Str_length(a);
+    Int32 bn = Str_length(b);
+    Utf8* out = kira_str_alloc(an + bn);
+    if (an > 0) memcpy(out, a, (size_t)an);
+    if (bn > 0) memcpy(out + an, b, (size_t)bn);
+    return (Str)out;
+}
+
+simple Str kira_str_fromInt(Int64 value)
+{
+    char buf[32];
+    int n = snprintf(buf, sizeof buf, "%lld", (long long)value);
+    Utf8* out = kira_str_alloc(n);
+    memcpy(out, buf, (size_t)n);
+    return (Str)out;
+}
+
+simple Str kira_str_fromFloat(Float64 value)
+{
+    char buf[64];
+    int n = snprintf(buf, sizeof buf, "%g", (double)value);
+    Utf8* out = kira_str_alloc(n);
+    memcpy(out, buf, (size_t)n);
+    return (Str)out;
+}
+
+simple Str kira_str_fromBool(Bool value)
+{
+    return value ? "true" : "false";
+}
+
+simple Str kira_str_fromChar(UInt8 value)
+{
+    Utf8* out = kira_str_alloc(1);
+    out[0] = value;
+    return (Str)out;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -1,0 +1,30 @@
+// A statement `with`: bare member calls edit the caller's List or class in place.
+
+Box: Mutable<Any> {
+    pub items: List<Int32> { List<Int32> { } }
+    pub count: Mutable<Int32> { 0 }
+
+    pub fill: (n: Int32) Void {
+        items with {
+            add(n)
+            add(n + 1)
+        }
+        count = items.size()
+    }
+}
+
+main: () Void {
+    xs: List<Int32> { List<Int32> { } }
+    xs with {
+        add(1)
+        add(2)
+    }
+    println(xs.size())
+    println(xs.get(1))
+    b: Box { }
+    b with {
+        fill(5)
+    }
+    println(b.count)
+    println(b.items.size())
+}

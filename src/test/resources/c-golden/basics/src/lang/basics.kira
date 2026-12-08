@@ -1,0 +1,28 @@
+// Functions, branches, loops and the scalar types the C target lowers directly.
+
+fib: (n: Int32) Int32 {
+    n < 2 ? n : fib(n - 1) + fib(n - 2)
+}
+
+classify: (n: Int32) Str {
+    n < 0 ? "neg" : n == 0 ? "zero" : "pos"
+}
+
+main: () Void {
+    println(fib(10))
+    println(classify(-3))
+    println(classify(0))
+    println(classify(4))
+    x: Mutable<Int32> { 0 }
+    while x < 5 {
+        x = x + 1
+    }
+    println(x)
+    total: Mutable<Int64> { 0 }
+    total = total + 9000000000 as Int64
+    println(total)
+    println(7 / 2)
+    println(true)
+    println('a')
+    println(1.5)
+}

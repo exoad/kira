@@ -181,11 +181,19 @@ abstract class KiraCodeGenerator(compilationUnit: CompilationUnit) : KiraASTVisi
         out
     }
 
+    /**
+     * Whether this backend lowers a call that omits a default-valued parameter. The single-file
+     * backends default to refusing, so the parameter never disappears silently; C appends the
+     * declared value at the call site.
+     */
+    internal open val lowersOmittedDefaults: Boolean get() = false
+
     /** The call-site forms of design 2.4 these backends refuse: `mut` arguments and omitted defaults. */
     internal fun guardNewCallForms(call: FunctionCallExpr) {
         if (call.positionalParameters.any { it.isMut } || call.namedParameters.any { it.isMut }) {
             throw UnsupportedConstruct(call, "a call-site 'mut' argument", targetName)
         }
+        if (lowersOmittedDefaults) return
         val callee = when (val name = call.name) {
             is MemberAccessExpr -> (name.member as? Identifier)?.value ?: return
             else -> functionLikeName(name)
