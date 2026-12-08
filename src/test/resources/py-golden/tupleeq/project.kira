@@ -1,0 +1,7 @@
+PROJECT: Project { } with {
+    name = "golden.py.tupleeq"
+    srcDir = "src"
+    target = "py"
+    types = "strict"
+    dependencies = @mapOf("kira_stdlib", "../../../../../kira")
+}

@@ -1,0 +1,56 @@
+// Tuples compare by value at every depth: a tuple of tuples, a tuple holding a struct,
+// and a generated T7 whose first two elements are themselves tuples.
+
+Point: Struct {
+    pub x: Int32
+    pub y: Int32
+}
+
+main: () Void {
+    a: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        first = T2<Int32, Int32> { first = 1, second = 2 },
+        second = Pair<Point, Str> { first = Point { 3, 4 }, second = "x" }
+    }
+    b: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        first = T2<Int32, Int32> { first = 1, second = 2 },
+        second = Pair<Point, Str> { first = Point { 3, 4 }, second = "x" }
+    }
+    scalarDiff: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        first = T2<Int32, Int32> { first = 1, second = 9 },
+        second = Pair<Point, Str> { first = Point { 3, 4 }, second = "x" }
+    }
+    pointDiff: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        first = T2<Int32, Int32> { first = 1, second = 2 },
+        second = Pair<Point, Str> { first = Point { 3, 5 }, second = "x" }
+    }
+    textDiff: T2<T2<Int32, Int32>, Pair<Point, Str>> {
+        first = T2<Int32, Int32> { first = 1, second = 2 },
+        second = Pair<Point, Str> { first = Point { 3, 4 }, second = "y" }
+    }
+
+    trace(a == b)
+    trace(a != b)
+    trace(a == scalarDiff)
+    trace(a == pointDiff)
+    trace(a == textDiff)
+
+    g1: T7<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32> {
+        first = T2<Int32, Int32> { first = 1, second = 2 },
+        second = Pair<Point, Str> { first = Point { 3, 4 }, second = "x" },
+        third = 3, fourth = 4, fifth = 5, sixth = 6, seventh = 7
+    }
+    g2: T7<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32> {
+        first = T2<Int32, Int32> { first = 1, second = 2 },
+        second = Pair<Point, Str> { first = Point { 3, 4 }, second = "x" },
+        third = 3, fourth = 4, fifth = 5, sixth = 6, seventh = 7
+    }
+    g3: T7<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32> {
+        first = T2<Int32, Int32> { first = 1, second = 9 },
+        second = Pair<Point, Str> { first = Point { 3, 4 }, second = "x" },
+        third = 3, fourth = 4, fifth = 5, sixth = 6, seventh = 7
+    }
+
+    trace(g1 == g2)
+    trace(g1 != g2)
+    trace(g1 == g3)
+}
