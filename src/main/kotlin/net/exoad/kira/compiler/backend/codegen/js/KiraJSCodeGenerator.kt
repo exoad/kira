@@ -470,7 +470,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     internal fun emitEmptyContainerFactory(baseName: String) {
         when (baseName) {
             "Map" -> buffer.append("kira_map_new()")
-            "Arr" -> buffer.append("[]")
+            "Arr" -> buffer.append("KIRA_EMPTY_ARR")
             "List" -> buffer.append("kira_list_new()")
             "Set" -> buffer.append("kira_set_new()")
             "Stack" -> buffer.append("kira_stack_new()")

@@ -306,7 +306,7 @@ internal fun KiraJSCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitEx
                     return
                 }
                 "Arr" -> {
-                    buffer.append("[]")
+                    buffer.append("KIRA_EMPTY_ARR")
                     return
                 }
                 "Maybe" -> {
@@ -380,9 +380,15 @@ internal fun KiraJSCodeGenerator.emitBuilderExpr(builderExpr: BuilderExpr) {
         if (builderExpr.kind == Builder.SET || builderExpr.kind == Builder.MAP) {
             throw UnsupportedConstruct(builderExpr, "@${builderExpr.kind.intrinsic}", targetName)
         }
-        // Arr is a native array; an empty one is just []. A List is a KiraList.
+        // Arr is a native array; an empty one is the prelude's shared frozen KIRA_EMPTY_ARR. A List is a KiraList.
         if (builderExpr.elements.isEmpty()) {
-            buffer.append(if (builderExpr.kind == Builder.LIST) "kira_list_new()" else "[]")
+            buffer.append(
+                when (builderExpr.kind) {
+                    Builder.ARR -> "KIRA_EMPTY_ARR"
+                    Builder.LIST -> "kira_list_new()"
+                    else -> "[]"
+                },
+            )
             return
         }
         val list = builderExpr.kind == Builder.LIST

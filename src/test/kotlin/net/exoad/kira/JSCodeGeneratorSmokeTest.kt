@@ -70,6 +70,23 @@ class JSCodeGeneratorSmokeTest {
     }
 
     @Test
+    fun anEmptyArrIsTheFrozenPreludeArray() {
+        val generated = emit(
+            """
+            main: () Void {
+                @arrOf()
+                Arr { }
+                trace("ok")
+            }
+            """,
+            "test:js.empty-arr"
+        )
+        assertTrue(generated.contains("const KIRA_EMPTY_ARR = Object.freeze([]);"), generated)
+        assertEquals(3, generated.split("KIRA_EMPTY_ARR").size - 1, generated)
+        assertEquals("ok\n", runAndCapture(generated) ?: return)
+    }
+
+    @Test
     fun printFormatsBooleansLikeC() {
         val generated = emit(
             """
