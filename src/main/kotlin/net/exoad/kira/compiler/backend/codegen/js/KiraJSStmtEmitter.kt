@@ -80,7 +80,11 @@ internal fun KiraJSCodeGenerator.emitReturnStatement(returnStatement: ReturnStat
         appendIndented("return")
         if (returnStatement.expr !is NoExpr) {
             buffer.append(" ")
-            returnStatement.expr.accept(this)
+            if (isStructTypeName(currentReturnType)) {
+                emitStructCopy(returnStatement.expr)
+            } else {
+                returnStatement.expr.accept(this)
+            }
         }
         buffer.appendLine(";")
     }

@@ -141,6 +141,8 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     internal data class WithReceiver(val expr: Expr, val type: String?)
     /** A serial for a stored-range loop's temporary. */
     internal var rangeSerial = 0
+    /** The declared return type of the function or method being emitted, for a value-struct copy. */
+    internal var currentReturnType: String? = null
     /** Non-magic user class names (generic templates included, erased in JS). */
     internal val userClassNames = mutableSetOf<String>()
     internal var emittingClassMembers = false
@@ -459,6 +461,22 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     /** Declared fields of a class or value struct, in construction order. */
     internal fun classFieldsFor(typeName: String): List<VariableDecl> = userClassFields[typeName].orEmpty()
 
+    internal fun isStructTypeName(typeName: String?): Boolean = typeName != null && structNames.contains(typeName)
+
+    /** True when [expr] evaluates to a value struct, which JS must copy at a value boundary. */
+    internal fun isStructValue(expr: Expr): Boolean = isStructTypeName(receiverTypeOf(expr))
+
+    /** Emit [expr] as a fresh struct value; callers use this at every point C copies by value. */
+    internal fun emitStructCopy(expr: Expr) {
+        buffer.append("(")
+        expr.accept(this)
+        buffer.append(").__kira_copy()")
+    }
+
+    internal fun emitCallArgument(expr: Expr) {
+        if (isStructValue(expr)) emitStructCopy(expr) else expr.accept(this)
+    }
+
     private val collectionMethods = setOf(
         "add", "set", "remove", "removeAt", "clear", "addAll", "get", "size", "isEmpty",
         "contains", "containsKey", "containsValue", "keys", "valuesArr", "entries", "clone",
@@ -615,6 +633,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         containerTypeArgs.clear()
         withReceivers.clear()
         rangeSerial = 0
+        currentReturnType = null
         indentLevel = 0
         emittingClassMembers = false
         currentMethodClass = null
@@ -875,7 +894,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         buffer.append("(")
         args.forEachIndexed { i, arg ->
             if (i > 0) buffer.append(", ")
-            arg.accept(this)
+            emitCallArgument(arg)
         }
         buffer.append(")")
         return
@@ -895,7 +914,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         receiver.accept(this)
         args.forEach { arg ->
             buffer.append(", ")
-            arg.accept(this)
+            emitCallArgument(arg)
         }
         buffer.append(")")
     }

@@ -1,0 +1,47 @@
+// A value struct copies at every value boundary: a declaration, an assignment and a
+// return. Mutating one copy leaves the source alone.
+
+Pair: Struct {
+    pub a: Int32
+    pub b: Int32
+    pub sum: Int32 { 0 }
+
+    initially {
+        sum = a + b
+    }
+
+    pub bump: () Void {
+        a += 1
+        sum = a + b
+    }
+
+    pub total: () Int32 {
+        sum
+    }
+
+    pub shifted: (d: Int32) Pair {
+        Pair { a + d, b + d }
+    }
+}
+
+touch: (p: Pair) Int32 {
+    p.bump()
+    p.total()
+}
+
+main: () Void {
+    p: Pair { 1, 2 }
+    q: Pair { p }
+    q.bump()
+    println(p.total())
+    println(q.total())
+    r: Pair { q.shifted(10) }
+    println(r.total())
+    println(touch(p))
+    println(p.total())
+    s: Mutable<Pair> { 0, 0 }
+    s = p
+    s.bump()
+    println(p.total())
+    println(s.total())
+}

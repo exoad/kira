@@ -58,6 +58,8 @@ internal fun KiraJSCodeGenerator.emitVariableDecl(variableDecl: VariableDecl) {
                         value.accept(this)
                         buffer.append(")")
                     }
+                } else if (isStructTypeName(typeName)) {
+                    emitStructCopy(value)
                 } else {
                     value.accept(this)
                 }
@@ -113,7 +115,10 @@ internal fun KiraJSCodeGenerator.emitFunctionDecl(functionDecl: FunctionDecl) {
             recordContainerTypeArgs(param.name.value, param.typeSpecifier)
         }
         if (functionDecl.def.body != null) {
+            val savedReturn = currentReturnType
+            currentReturnType = returnTypeName
             functionDecl.def.body!!.forEach { it.accept(this) }
+            currentReturnType = savedReturn
         } else {
             appendIndentedLine("// noimpl")
         }
@@ -140,6 +145,7 @@ internal fun KiraJSCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
             fields = classDecl.members.filterIsInstance<VariableDecl>(),
             methods = classDecl.members.filterIsInstance<FunctionDecl>(),
             initially = classDecl.initially,
+            isStruct = false,
         )
     }
 
@@ -158,6 +164,7 @@ internal fun KiraJSCodeGenerator.emitStructDecl(structDecl: StructDecl) {
             fields = structDecl.members.filterIsInstance<VariableDecl>(),
             methods = structDecl.members.filterIsInstance<FunctionDecl>(),
             initially = structDecl.initially,
+            isStruct = true,
         )
     }
 
@@ -169,6 +176,7 @@ internal fun KiraJSCodeGenerator.emitObjectTypeDecl(
         fields: List<VariableDecl>,
         methods: List<FunctionDecl>,
         initially: List<Statement>?,
+        isStruct: Boolean,
 ) {
         userSymbols.add(className)
         methods.forEach { method ->
@@ -211,6 +219,33 @@ internal fun KiraJSCodeGenerator.emitObjectTypeDecl(
             appendIndentedLine("}")
         }
 
+        // C copies a struct at every value boundary. The copy takes every declared field,
+        // recursively for a nested struct, and does not rerun `initially`, which already ran
+        // when the source was built.
+        if (isStruct) {
+            userSymbols.add("__kira_copy")
+            appendIndentedLine("__kira_copy() {")
+            indentLevel++
+            appendIndented("const copy = Object.create(")
+            buffer.append(className)
+            buffer.appendLine(".prototype);")
+            fields.forEach { field ->
+                appendIndented("copy.")
+                buffer.append(field.name.value)
+                buffer.append(" = this.")
+                buffer.append(field.name.value)
+                if (isStructTypeName(typeNameOf(field.type))) {
+                    buffer.append(" == null ? null : this.")
+                    buffer.append(field.name.value)
+                    buffer.append(".__kira_copy()")
+                }
+                buffer.appendLine(";")
+            }
+            appendIndentedLine("return copy;")
+            indentLevel--
+            appendIndentedLine("}")
+        }
+
         // Methods: plain prototype methods; JS dispatch is natural. A method's
         // default parameters are the source of an omitted argument's value.
         methods.forEach { method ->
@@ -235,8 +270,11 @@ internal fun KiraJSCodeGenerator.emitObjectTypeDecl(
                 knownValueTypes[param.name.value] = typeNameOf(param.typeSpecifier)
                 recordContainerTypeArgs(param.name.value, param.typeSpecifier)
             }
+            val savedReturn = currentReturnType
+            currentReturnType = typeNameOf(method.def.returnTypeSpecifier)
             currentMethodClass = className
             method.def.body?.forEach { it.accept(this) }
+            currentReturnType = savedReturn
             currentMethodClass = savedClass
             method.def.parameters.forEach { param ->
                 knownValueTypes.remove(param.name.value)

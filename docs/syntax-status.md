@@ -42,8 +42,9 @@ their `c-golden` and `js-golden` corpora.
   a statement `with`, a stored range and an omitted default argument. It still refuses a
   lambda literal, a `try` used as a value, a conformance test, a const type argument, a
   call-site `mut` argument, the `@_set`/`@_map` builders, a `with` used as a value, and an
-  `if` value with statement branches. A JS value struct lowers to a class, so its copies
-  share the instance rather than cloning it as C's value struct does.
+  `if` value with statement branches. A JS value struct lowers to a class with a generated
+  copy method; declarations, assignments, call arguments and returns copy the value, as C's
+  struct does. JS also accepts a struct-typed field that C refuses.
 - `with` lowers on py, on C and JS in statement position, and at module level on cpp. A
   `with` inside a function is refused by cpp.
 - `try` as a value lowers only on py.

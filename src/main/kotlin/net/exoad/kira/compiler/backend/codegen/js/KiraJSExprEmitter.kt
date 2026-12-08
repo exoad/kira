@@ -71,9 +71,10 @@ internal fun KiraJSCodeGenerator.emitBinaryExpr(binaryExpr: BinaryExpr) {
     }
 
 internal fun KiraJSCodeGenerator.emitAssignmentExpr(assignmentExpr: AssignmentExpr) {
+        val targetType = receiverTypeOf(assignmentExpr.target)
         assignmentExpr.target.accept(this)
         buffer.append(" = ")
-        assignmentExpr.value.accept(this)
+        if (isStructTypeName(targetType)) emitStructCopy(assignmentExpr.value) else assignmentExpr.value.accept(this)
     }
 
 internal fun KiraJSCodeGenerator.emitFunctionCallExpr(functionCallExpr: FunctionCallExpr) {
@@ -115,7 +116,7 @@ internal fun KiraJSCodeGenerator.emitFunctionCallExpr(functionCallExpr: Function
             buffer.append("(")
             args.forEachIndexed { i, arg ->
                 if (i > 0) buffer.append(", ")
-                arg.accept(this)
+                emitCallArgument(arg)
             }
             buffer.append(")")
             return
@@ -152,7 +153,7 @@ internal fun KiraJSCodeGenerator.emitFunctionCallExpr(functionCallExpr: Function
         buffer.append("(")
         args.forEachIndexed { i, arg ->
             if (i > 0) buffer.append(", ")
-            arg.accept(this)
+            emitCallArgument(arg)
         }
         buffer.append(")")
     }
@@ -329,7 +330,11 @@ internal fun KiraJSCodeGenerator.emitPlaceAssignmentExpr(placeAssignmentExpr: Pl
         }
         placeAssignmentExpr.target.accept(this)
         buffer.append(" = ")
-        placeAssignmentExpr.value.accept(this)
+        if (isStructTypeName(receiverTypeOf(placeAssignmentExpr.target))) {
+            emitStructCopy(placeAssignmentExpr.value)
+        } else {
+            placeAssignmentExpr.value.accept(this)
+        }
     }
 
 /** `"text ${hole}"` as JS string concatenation, with Char and Bool rendered as Kira does. */
@@ -500,7 +505,11 @@ internal fun KiraJSCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitEx
             args.forEachIndexed { index, given ->
                 if (index > 0) buffer.append(", ")
                 val value = given ?: fields[index].value
-                if (value != null) value.accept(this) else buffer.append("undefined")
+                if (value != null) {
+                    if (isStructTypeName(typeNameOf(fields[index].type))) emitStructCopy(value) else value.accept(this)
+                } else {
+                    buffer.append("undefined")
+                }
             }
             buffer.append(")")
             return
