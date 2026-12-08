@@ -1019,15 +1019,20 @@ internal fun PyModuleEmitter.testBlock(e: TypeCheckExpr, v: Conformance, f: Fram
     return if (e.negated) Py("not ${wrap(test, PyPrec.NOT)}", PyPrec.NOT) else test
 }
 
-/** A comparison of numbers, Bools or Strs, or `==` and `!=` of two structs (their `__eq__`, C++'s defaulted operator==). */
+/**
+ * A comparison of numbers, Bools or Strs; `==` and `!=` of two structs (their `__eq__`) or two
+ * tuples (Python's element-wise tuple equality); both mirror C++'s defaulted operator==.
+ */
 internal fun PyModuleEmitter.comparison(e: BinaryExpr, f: Frame): Py {
     val lt = typeOf(e.leftExpr) ?: return Py("None", PyPrec.ATOM)
     val rt = typeOf(e.rightExpr) ?: return Py("None", PyPrec.ATOM)
-    val structs = isStruct(lt) && isStruct(rt) && (e.operator == BinaryOp.EQUALS || e.operator == BinaryOp.NOT_EQUAL)
-    if (!structs && ((lt != KType.Str && lt !is KType.Scalar) || (rt != KType.Str && rt !is KType.Scalar))) {
+    val equality = e.operator == BinaryOp.EQUALS || e.operator == BinaryOp.NOT_EQUAL
+    val structs = isStruct(lt) && isStruct(rt) && equality
+    val tuples = isTuple(lt) && isTuple(rt) && equality
+    if (!structs && !tuples && ((lt != KType.Str && lt !is KType.Scalar) || (rt != KType.Str && rt !is KType.Scalar))) {
         return refusePy(e, "a comparison of ${lt.display()} and ${rt.display()}")
     }
-    if (structs && holdsHandle(lt)) {
+    if ((structs || tuples) && holdsHandle(lt)) {
         return refusePy(e, "a comparison of ${lt.display()}, which holds an opaque handle")
     }
     val l = expr(e.leftExpr, f)
