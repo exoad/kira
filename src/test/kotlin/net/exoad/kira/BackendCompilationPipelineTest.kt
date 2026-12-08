@@ -300,4 +300,62 @@ class BackendCompilationPipelineTest {
         assertTrue(exec.stdout.contains("Mochi"), exec.stdout)
         assertTrue(exec.stdout.contains("meow"), exec.stdout)
     }
+
+    /**
+     * The forms the C backend used to refuse: a ternary value, `this` on a class
+     * method, a char literal, a member store, a static assert, and a construction
+     * that leaves out a trailing field (which takes the field's declared value).
+     */
+    @Test
+    fun generatedCLowersTernariesThisCharsAndFieldDefaultsAndRuns() {
+        val compiler = TestCompileSupport.findCCompiler()
+        assumeTrue(compiler != null, "No C compiler found on PATH")
+
+        val moduleUri = "test:backend.lowered"
+        val source = TestCompileSupport.wrapModule(
+            moduleUri,
+            """
+            pub P: Any {
+                pub x: Mutable<Int32> { 7 }
+                pub y: Mutable<Int32> { 2 }
+
+                pub get: () Int32 {
+                    this.x
+                }
+            }
+
+            @_static_assert(1 == 1, "ok")
+
+            main: () Void {
+                p: P { P { 5 } }
+                p.x = p.get() + ('a' == 'a' ? 30 : 0)
+                trace(p.x)
+            }
+            """
+        )
+
+        val generated = TestCompileSupport.transpileSnippetToC(
+            source = source,
+            logicalPath = TestCompileSupport.logicalPathForModule(moduleUri),
+            runSemantic = false
+        )
+
+        assertTrue(generated.contains("_Static_assert((1 == 1), \"ok\");"), generated)
+        assertTrue(generated.contains("P_new(5, 2)"), generated)
+        assertTrue(generated.contains("return this->x;"), generated)
+        assertTrue(generated.contains("((UInt8)97)"), generated)
+        assertTrue(generated.contains("p->x = "), generated)
+        assertTrue(generated.contains("? 30 : 0"), generated)
+
+        val runResult = TestCompileSupport.compileAndRunC(generated, compiler!!)
+        assertEquals(
+            0,
+            runResult.compileResult.exitCode,
+            "Compile step failed. stdout:\n${runResult.compileResult.stdout}\nstderr:\n${runResult.compileResult.stderr}\nC:\n$generated"
+        )
+        val exec = runResult.runResult
+        assertNotNull(exec)
+        assertEquals(0, exec.exitCode, "stdout:\n${exec.stdout}\nstderr:\n${exec.stderr}")
+        assertTrue(exec.stdout.contains("35"), exec.stdout)
+    }
 }

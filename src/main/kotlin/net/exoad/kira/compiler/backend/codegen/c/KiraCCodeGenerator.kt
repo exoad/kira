@@ -174,6 +174,8 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     internal val userClassNames = mutableSetOf<String>()
     /** User class name -> ordered list of (fieldName, fieldType) for init lowering. */
     internal val userClassFields = mutableMapOf<String, List<Pair<String, String>>>()
+    /** User class name -> each field's declared value, in field order, for a construction that omits trailing fields. */
+    internal val userClassDefaults = mutableMapOf<String, List<Expr?>>()
     /**
      * Stack of ARC scopes, innermost last. Each holds the class-typed locals
      * declared directly in that block, so a release lands inside the C block
@@ -191,6 +193,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                 field.name.value to typeNameOf(field.type)
             }
             userClassFields[base] = fields
+            userClassDefaults[base] = decl.members.filterIsInstance<VariableDecl>().map { it.value }
         }
         classSpecializations.keys.forEach { userClassNames.add(it) }
     }
@@ -2254,6 +2257,18 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
 
     override fun visitThisExpr(thisExpr: ThisExpr) {
         emitThisExpr(thisExpr)
+    }
+
+    override fun visitIfExpr(ifExpr: IfExpr) {
+        emitIfExpr(ifExpr)
+    }
+
+    override fun visitPlaceAssignmentExpr(placeAssignmentExpr: PlaceAssignmentExpr) {
+        emitPlaceAssignmentExpr(placeAssignmentExpr)
+    }
+
+    override fun visitCharLiteral(charLiteral: CharLiteral) {
+        emitCharLiteral(charLiteral)
     }
 
     override fun visitFunctionCallExpr(functionCallExpr: FunctionCallExpr) {

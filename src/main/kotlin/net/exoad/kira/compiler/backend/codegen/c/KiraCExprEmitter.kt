@@ -262,11 +262,43 @@ internal fun KiraCCodeGenerator.emitThisExpr(thisExpr: ThisExpr) {
         buffer.append(if (magicSelfType != null) "self" else "this")
     }
 
+/**
+ * An if-expression as a C conditional. Only a value in each branch lowers: a branch holding
+ * statements is not a value, and used to be refused as one.
+ */
+internal fun KiraCCodeGenerator.emitIfExpr(ifExpr: IfExpr) {
+        val thenValue = ifExpr.thenBranch.singleOrNull()?.expr
+        val elseValue = ifExpr.elseBranch.singleOrNull()?.expr
+        if (thenValue == null || elseValue == null) {
+            throw UnsupportedConstruct(ifExpr, "an if-expression with statement branches", targetName)
+        }
+        buffer.append("(")
+        ifExpr.condition.accept(this)
+        buffer.append(" ? ")
+        thenValue.accept(this)
+        buffer.append(" : ")
+        elseValue.accept(this)
+        buffer.append(")")
+    }
+
+internal fun KiraCCodeGenerator.emitCharLiteral(charLiteral: CharLiteral) {
+        buffer.append("((UInt8)")
+        buffer.append(charLiteral.value)
+        buffer.append(")")
+    }
+
 internal fun KiraCCodeGenerator.emitIntrinsicExpr(intrinsicExpr: IntrinsicExpr) {
         val rawName = intrinsicExpr.intrinsicKey.name
         val args = intrinsicExpr.parameters ?: emptyList()
+        // `@_static_assert(c, message)` is C11's compile-time assertion; the
+        // analyzer has already checked the arity.
         if (rawName == "_static_assert") {
-            throw UnsupportedConstruct(intrinsicExpr, "@_static_assert", targetName)
+            buffer.append("_Static_assert(")
+            args[0].accept(this)
+            buffer.append(", ")
+            if (args.size > 1) args[1].accept(this) else buffer.append("\"static assertion failed\"")
+            buffer.append(")")
+            return
         }
         if (isPrintLike(rawName)) {
             emitPrintCall(rawName, args)
@@ -285,6 +317,23 @@ internal fun KiraCCodeGenerator.emitIntrinsicExpr(intrinsicExpr: IntrinsicExpr) 
             expr.accept(this)
         }
         buffer.append(")")
+    }
+
+/**
+ * `p.f = v` and `xs[i] = v`: the same store path as a bare assignment, so an
+ * ARC field keeps its retain. A compound operator on a place is not lowered.
+ */
+internal fun KiraCCodeGenerator.emitPlaceAssignmentExpr(placeAssignmentExpr: PlaceAssignmentExpr) {
+        if (placeAssignmentExpr.operator != null) {
+            throw UnsupportedConstruct(
+                placeAssignmentExpr,
+                "a compound assignment to a member or index place",
+                targetName
+            )
+        }
+        storeInto(placeAssignmentExpr.target, owned = !isBorrowedRef(placeAssignmentExpr.value)) {
+            placeAssignmentExpr.value.accept(this)
+        }
     }
 
 internal fun KiraCCodeGenerator.emitCompoundAssignmentExpr(compoundAssignmentExpr: CompoundAssignmentExpr) {
@@ -322,7 +371,9 @@ internal fun KiraCCodeGenerator.emitMemberAccessExpr(memberAccessExpr: MemberAcc
         // ARC user classes are heap pointers: member access uses "->".
         // Magic collections / value types stay on ".".
         val originType = receiverTypeOf(origin)
-        buffer.append(if (originType != null && userClassNames.contains(originType)) "->" else ".")
+        // A method's `this` is a pointer; a magic type's body reads its `self` by value.
+        val hostThis = origin is ThisExpr && magicSelfType == null
+        buffer.append(if (hostThis || (originType != null && userClassNames.contains(originType))) "->" else ".")
         val prev = suppressThisRewrite
         suppressThisRewrite = true
         member.accept(this)
@@ -429,6 +480,17 @@ internal fun KiraCCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitExp
                 } else {
                     arg.accept(this)
                 }
+            }
+            // A construction may stop early: each field it leaves out takes its declared value.
+            fieldTypes.indices.drop(objectInitExpr.positionalArgs.size).forEach { index ->
+                val defaultValue = userClassDefaults[typeName].orEmpty().getOrNull(index)
+                    ?: throw UnsupportedConstruct(
+                        objectInitExpr,
+                        "a construction without field '${fieldTypes[index].first}'",
+                        targetName
+                    )
+                if (index > 0) buffer.append(", ")
+                defaultValue.accept(this)
             }
             buffer.append(")")
             return
