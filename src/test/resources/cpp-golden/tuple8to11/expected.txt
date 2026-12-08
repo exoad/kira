@@ -1,0 +1,12 @@
+tuple8to11 - generated T8 through T11 tuples compare nested elements by value
+
+  ok    T8 tuples with the same values are equal
+  ok    a different T8 scalar breaks equality
+  ok    T9 tuples with the same values are equal
+  ok    a different T9 scalar breaks equality
+  ok    T10 tuples with the same values are equal
+  ok    a different T10 scalar breaks equality
+  ok    T11 tuples with the same values are equal
+  ok    a different T11 scalar breaks equality
+
+8 checks, 0 failed

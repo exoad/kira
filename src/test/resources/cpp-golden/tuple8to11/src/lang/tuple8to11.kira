@@ -1,0 +1,71 @@
+// Generated tuples of arity 8 through 11 compare by value, including nested T2, T3 and Pair
+// elements. Point's defaulted operator== is emitted because the T10 comparison reaches it.
+
+pub Point: Struct {
+    pub x: Int32
+    pub y: Int32
+}
+
+pub eight: (n: Int32) T8<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32, Int32> {
+    T8<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, 4 }, "x" },
+        n, 4, 5, 6, 7, 8
+    }
+}
+
+pub nine: (n: Int32) T9<T3<Int32, Int32, Int32>, Pair<Str, Bool>, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+    T9<T3<Int32, Int32, Int32>, Pair<Str, Bool>, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+        T3<Int32, Int32, Int32> { 1, 2, 3 },
+        Pair<Str, Bool> { "x", true },
+        n, 4, 5, 6, 7, 8, 9
+    }
+}
+
+pub ten: (n: Int32) T10<T2<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+    T10<T2<Point, Str>, T3<Bool, Char, Str>, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+        T2<Point, Str> { Point { 3, 4 }, "x" },
+        T3<Bool, Char, Str> { true, 'k', "z" },
+        n, 4, 5, 6, 7, 8, 9, 10
+    }
+}
+
+pub eleven: (n: Int32) T11<Pair<Int32, Str>, T3<Point, Int32, Char>, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+    T11<Pair<Int32, Str>, T3<Point, Int32, Char>, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+        Pair<Int32, Str> { 1, "x" },
+        T3<Point, Int32, Char> { Point { 3, 4 }, 5, 'k' },
+        n, 4, 5, 6, 7, 8, 9, 10, 11
+    }
+}
+
+pub eightSame: () Bool {
+    eight(3) == eight(3)
+}
+
+pub eightDiff: () Bool {
+    eight(3) == eight(9)
+}
+
+pub nineSame: () Bool {
+    nine(3) == nine(3)
+}
+
+pub nineDiff: () Bool {
+    nine(3) == nine(9)
+}
+
+pub tenSame: () Bool {
+    ten(3) == ten(3)
+}
+
+pub tenDiff: () Bool {
+    ten(3) == ten(9)
+}
+
+pub elevenSame: () Bool {
+    eleven(3) == eleven(3)
+}
+
+pub elevenDiff: () Bool {
+    eleven(3) == eleven(9)
+}
