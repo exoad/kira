@@ -194,6 +194,22 @@ class KiraResult {
 function kira_ok(v) { return new KiraResult(true, v, undefined); }
 function kira_err(e) { return new KiraResult(false, undefined, e); }
 
+/* ---- Range -------------------------------------------------------------- */
+class KiraRange {
+  constructor(begin, end, exclusive) {
+    this.begin = begin;
+    this.end = end;
+    this.exclusive = exclusive;
+  }
+  contains(value) {
+    return this.exclusive
+      ? value >= this.begin && value < this.end
+      : value >= this.begin && value <= this.end;
+  }
+}
+
+function kira_range_contains(range, value) { return range.contains(value); }
+
 class KiraException {
   constructor(message) {
     this.message = message;

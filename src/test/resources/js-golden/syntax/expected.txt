@@ -1,0 +1,6 @@
+n=7 Kira
+flag=true ratio=1.5 ch=x
+65
+10
+3
+10

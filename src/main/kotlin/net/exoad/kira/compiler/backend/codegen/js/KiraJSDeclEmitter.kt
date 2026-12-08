@@ -101,6 +101,10 @@ internal fun KiraJSCodeGenerator.emitFunctionDecl(functionDecl: FunctionDecl) {
         functionDecl.def.parameters.forEachIndexed { idx, param ->
             if (idx > 0) buffer.append(", ")
             buffer.append(param.name.value)
+            param.defaultValue?.let { default ->
+                buffer.append(" = ")
+                default.accept(this)
+            }
         }
         buffer.appendLine(") {")
         indentLevel++
@@ -122,9 +126,6 @@ internal fun KiraJSCodeGenerator.emitFunctionDecl(functionDecl: FunctionDecl) {
     }
 
 internal fun KiraJSCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
-        if (classDecl.initially != null) {
-            throw UnsupportedConstruct(classDecl, "a class with an 'initially' block", targetName)
-        }
         if (isMagicDecl(classDecl)) {
             return
         }
@@ -134,68 +135,106 @@ internal fun KiraJSCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
             appendIndentedLine("// @_opaque $base: foreign edge not supported on the JS backend yet")
             return
         }
-        val className = typeNameOf(classDecl.name)
-        val fields = classDecl.members.filterIsInstance<VariableDecl>()
-        val methods = classDecl.members.filterIsInstance<FunctionDecl>()
-        // A field with no value is given at construction; one with a value defaults to it.
-        val requireFields = fields.filter { field -> field.value == null }
-        val defaultFields = fields.filter { field -> field.value != null }
+        emitObjectTypeDecl(
+            className = typeNameOf(classDecl.name),
+            fields = classDecl.members.filterIsInstance<VariableDecl>(),
+            methods = classDecl.members.filterIsInstance<FunctionDecl>(),
+            initially = classDecl.initially,
+        )
+    }
+
+internal fun KiraJSCodeGenerator.emitStructDecl(structDecl: StructDecl) {
+        if (isMagicDecl(structDecl)) {
+            return
+        }
+        enterModuleOf(structDecl)
+        val base = baseTypeNameOf(structDecl.name)
+        if (isOpaqueTypeName(base)) {
+            appendIndentedLine("// @_opaque $base: foreign edge not supported on the JS backend yet")
+            return
+        }
+        emitObjectTypeDecl(
+            className = typeNameOf(structDecl.name),
+            fields = structDecl.members.filterIsInstance<VariableDecl>(),
+            methods = structDecl.members.filterIsInstance<FunctionDecl>(),
+            initially = structDecl.initially,
+        )
+    }
+
+/** One JS class for a user class or a value struct. Every field is a constructor parameter, so a
+ * construction can pass defaults and named construction can leave a hole as `undefined`; the
+ * class's `initially` runs at the end of the constructor, after every field holds. */
+internal fun KiraJSCodeGenerator.emitObjectTypeDecl(
+        className: String,
+        fields: List<VariableDecl>,
+        methods: List<FunctionDecl>,
+        initially: List<Statement>?,
+) {
         userSymbols.add(className)
-        methods.forEach { userSymbols.add(functionLikeName(it.name)) }
+        methods.forEach { method ->
+            userSymbols.add(functionLikeName(method.name))
+            method.def.parameters.forEach { userSymbols.add(it.name.value) }
+        }
+        fields.forEach { userSymbols.add(it.name.value) }
 
         appendIndented("class ")
         buffer.append(className)
         buffer.appendLine(" {")
         indentLevel++
 
-        // Constructor: require fields become positional params; defaulted
-        // fields are set from their initializer inside the body.
+        // Constructor: every field is a positional parameter. Call sites fill a
+        // defaulted field, and a named construction leaves an omitted one as undefined.
         appendIndented("constructor(")
-        requireFields.forEachIndexed { i, field ->
+        fields.forEachIndexed { i, field ->
             if (i > 0) buffer.append(", ")
             buffer.append(field.name.value)
         }
-        if (requireFields.isEmpty() && defaultFields.isEmpty()) {
+        if (fields.isEmpty() && initially == null) {
             buffer.appendLine(") {}")
         } else {
             buffer.appendLine(") {")
             indentLevel++
-            requireFields.forEach { field ->
+            fields.forEach { field ->
                 appendIndented("this.")
                 buffer.append(field.name.value)
                 buffer.append(" = ")
                 buffer.append(field.name.value)
                 buffer.appendLine(";")
             }
-            defaultFields.forEach { field ->
-                appendIndented("this.")
-                buffer.append(field.name.value)
-                buffer.append(" = ")
-                field.value!!.accept(this)
-                buffer.appendLine(";")
+            if (initially != null) {
+                val savedClass = currentMethodClass
+                currentMethodClass = className
+                initially.forEach { it.accept(this) }
+                currentMethodClass = savedClass
             }
             indentLevel--
             appendIndentedLine("}")
         }
 
-        // Methods: plain prototype methods; JS dispatch is natural.
+        // Methods: plain prototype methods; JS dispatch is natural. A method's
+        // default parameters are the source of an omitted argument's value.
         methods.forEach { method ->
             if (method.isStub()) return@forEach
             val methodName = functionLikeName(method.name)
-            method.def.parameters.forEach { userSymbols.add(it.name.value) }
             appendIndented(methodName)
             buffer.append("(")
+            val savedClass = currentMethodClass
+            currentMethodClass = null
             method.def.parameters.forEachIndexed { idx, param ->
                 if (idx > 0) buffer.append(", ")
                 buffer.append(param.name.value)
+                param.defaultValue?.let { default ->
+                    buffer.append(" = ")
+                    default.accept(this)
+                }
             }
+            currentMethodClass = savedClass
             buffer.appendLine(") {")
             indentLevel++
             method.def.parameters.forEach { param ->
                 knownValueTypes[param.name.value] = typeNameOf(param.typeSpecifier)
-            recordContainerTypeArgs(param.name.value, param.typeSpecifier)
+                recordContainerTypeArgs(param.name.value, param.typeSpecifier)
             }
-            val savedClass = currentMethodClass
             currentMethodClass = className
             method.def.body?.forEach { it.accept(this) }
             currentMethodClass = savedClass

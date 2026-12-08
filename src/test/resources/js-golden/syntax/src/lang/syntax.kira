@@ -1,0 +1,39 @@
+// Interpolation, `this`, a char, member stores, `initially`, a ternary and a static assert.
+
+Box: Mutable<Any> {
+    pub value: Mutable<Int32> { 0 }
+
+    pub bump: (by: Int32) Void {
+        value += by
+    }
+
+    pub doubled: () Int32 {
+        this.value * 2
+    }
+}
+
+Counter: Mutable<Any> {
+    pub n: Mutable<Int32> { 2 }
+
+    initially {
+        n = n + 1
+    }
+}
+
+main: () Void {
+    name: Str { "Kira" }
+    n: Int32 { 7 }
+    println("n=${n} ${name}")
+    println("flag=${true} ratio=${1.5} ch=${'x'}")
+    c: Char { 'A' }
+    println(c)
+    b: Box { }
+    b.value = 3
+    b.bump(2)
+    println(b.doubled())
+    k: Counter { }
+    println(k.n)
+    t: Int32 { n > 3 ? 10 : 20 }
+    println(t)
+    @_static_assert(1 == 1, "ok")
+}

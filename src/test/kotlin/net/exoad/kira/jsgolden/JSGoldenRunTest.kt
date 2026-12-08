@@ -33,6 +33,11 @@ class JSGoldenRunTest {
             assertTrue("basics" in names, "no basics case under $root")
             assertTrue("classes" in names, "no classes case under $root")
             assertTrue("collections" in names, "no collections case under $root")
+            assertTrue("structs" in names, "no structs case under $root")
+            assertTrue("ranges" in names, "no ranges case under $root")
+            assertTrue("defaults" in names, "no defaults case under $root")
+            assertTrue("syntax" in names, "no syntax case under $root")
+            assertTrue("with" in names, "no with case under $root")
         }
         return nodes
     }

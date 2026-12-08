@@ -88,6 +88,28 @@ internal fun KiraJSCodeGenerator.emitReturnStatement(returnStatement: ReturnStat
 internal fun KiraJSCodeGenerator.emitInIterationStatement(inIterationStatement: InIterationStatement) {
         val iterExpr = inIterationStatement.inIterationExpr
         val target = iterExpr.target
+        // A stored Range value: read it once, then walk it the way the literal range is walked.
+        if (target !is RangeExpr && receiverTypeOf(target) == "Range") {
+            val name = iterExpr.initializer.value
+            val serial = rangeSerial++
+            val range = "kira_range$serial"
+            appendIndentedLine("{")
+            indentLevel++
+            appendIndented("const $range = ")
+            target.accept(this)
+            buffer.appendLine(";")
+            appendIndented("for (let $name = $range.begin; ")
+            buffer.append("$range.exclusive ? $name < $range.end : $name <= $range.end; ++$name")
+            buffer.appendLine(") {")
+            iterExpr.declaredType?.let { knownValueTypes[name] = typeNameOf(it) }
+            indentLevel++
+            inIterationStatement.body.forEach { it.accept(this) }
+            indentLevel--
+            appendIndentedLine("}")
+            indentLevel--
+            appendIndentedLine("}")
+            return
+        }
         if (target is RangeExpr) {
             val name = iterExpr.initializer.value
             appendIndented("for (let ")

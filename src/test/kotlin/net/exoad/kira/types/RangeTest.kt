@@ -6,14 +6,12 @@ import net.exoad.kira.compiler.frontend.parser.ast.KiraUnparser
 import net.exoad.kira.compiler.analysis.types.LoopKind
 import net.exoad.kira.compiler.analysis.types.TypedProgram
 import net.exoad.kira.compiler.analysis.types.display
-import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.BinaryExpr
 import net.exoad.kira.compiler.frontend.parser.ast.expressions.RangeExpr
 import net.exoad.kira.cpp.decls.DeclTestSupport
 import net.exoad.kira.types.TyperTestSupport.expectDiagnostic
 import net.exoad.kira.types.TyperTestSupport.expectNoErrors
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.assertThrows
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -308,17 +306,17 @@ class RangeTest {
     // ---- C and JS ----------------------------------------------------------------------------
 
     @Test
-    fun cLowersInAndARangeValueWhileJsRefusesThem() {
+    fun cAndJsLowerInAndARangeValue() {
         val tested = "f: (k: Int32) Bool {\n    k in 9..13\n}\n"
         val held = "f: () Int32 {\n    r: Range<Int32> { 1..4 }\n    0\n}\n"
         val inOut = TestCompileSupport.transpileSnippetToC(tested, "test/main.kira")
         assertTrue(inOut.contains("kira_range_contains") && inOut.contains("(Int64)(k)"), inOut)
         val heldOut = TestCompileSupport.transpileSnippetToC(held, "test/main.kira")
         assertTrue(heldOut.contains("((Range){") && heldOut.contains("(Int64)(1)"), heldOut)
-        for ((source, what) in listOf(tested to "`in` outside a while-in loop", held to "a range as a value")) {
-            val e = assertThrows<UnsupportedConstruct> { TestCompileSupport.transpileSnippetToJS(source, "test/main.kira") }
-            assertTrue(e.message.orEmpty().contains(what), e.message)
-        }
+        val jsIn = TestCompileSupport.transpileSnippetToJS(tested, "test/main.kira")
+        assertTrue(jsIn.contains("kira_range_contains") && jsIn.contains("new KiraRange"), jsIn)
+        val jsHeld = TestCompileSupport.transpileSnippetToJS(held, "test/main.kira")
+        assertTrue(jsHeld.contains("new KiraRange"), jsHeld)
         val loop = "f: () Int32 {\n    t: Mutable<Int32> { 0 }\n    while i: Int32 in 0..3 {\n        t += i\n    }\n    t\n}\n"
         assertTrue(TestCompileSupport.transpileSnippetToC(loop, "test/main.kira").contains("i_more && i <= i_last"))
         assertNull(runCatching { TestCompileSupport.transpileSnippetToJS(loop, "test/main.kira") }.exceptionOrNull())

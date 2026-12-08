@@ -1,0 +1,15 @@
+// A Range value: built once, iterated, and tested with `in`; a written range in the loop head.
+
+main: () Void {
+    r: Range<Int32> { 2..5 }
+    while i: Int32 in r {
+        println(i)
+    }
+    println((3 in r))
+    println((5 in r))
+    println((6 in r))
+    while j: Int32 in 1..<4 {
+        println(j)
+    }
+    println((4 in 1..<4))
+}

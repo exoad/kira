@@ -1491,6 +1491,15 @@ class ParserSuiteTest {
 
     private fun refusedOnC(program: String) = cLowered.none { program.contains(it) }
 
+    /** Programs the JS backend now lowers, by a fragment of the program. */
+    private val jsLowered =
+        listOf(
+            "c ? 1 : 2", "x > 0 ? 1 : 2", "p.x = 1", "this.x", "'a'", "@_static_assert",
+            "S: Struct", "n=\${n}", "initially", "P { x = 1 }", "g(1",
+        )
+
+    private fun refusedOnJS(program: String) = jsLowered.none { program.contains(it) }
+
     /** (a fragment of the construct's diagnostic name) to (a program using it). */
     private val newConstructs = listOf(
         "struct declaration" to "S: Struct { x: Int32 { 1 } }",
@@ -1559,7 +1568,7 @@ class ParserSuiteTest {
 
     @Test
     fun eachNewConstructFailsLoudlyOnTheJSTarget() {
-        for ((construct, program) in newConstructs) {
+        for ((construct, program) in newConstructs.filter { refusedOnJS(it.second) }) {
             val e = assertThrows<UnsupportedConstruct>("the JS backend should refuse:\n$program") { emitJS(program) }
             val message = assertNotNull(e.message)
             assertTrue(message.contains(construct), "'$message' should name $construct")
@@ -1644,6 +1653,7 @@ class ParserSuiteTest {
         for ((index, entry) in cliConstructs.withIndex()) {
             val (construct, program) = entry
             if (target == "c" && !refusedOnC(program)) continue
+            if (target == "js" && !refusedOnJS(program)) continue
             val run = runCli("construct-$index", target, program)
             val all = run.output
             assertEquals(1, run.exitCode, "exit 1 for:\n$program\n$all")

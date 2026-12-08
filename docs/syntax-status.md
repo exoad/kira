@@ -3,29 +3,29 @@
 Measured 2026-12-07 with probe programs compiled on each target (`kira --target X`).
 OK means it compiled. REFUSED means the backend stopped with an unsupported-construct
 diagnostic. ERROR means a type or rule error, which is the intended result for that program.
-The C rows for a ternary value, `this`, a char literal, a member store, a static assert,
-interpolation, named construction, `initially`, a statement `with`, a stored range and an
-omitted default argument are from the C backend's later work on those forms and its
-`c-golden` corpus.
+The C and JS rows for a ternary value, `this`, a char literal, a member store, a static
+assert, interpolation, named construction, `initially`, a statement `with`, a stored range
+and an omitted default argument are from the two backends' later work on those forms and
+their `c-golden` and `js-golden` corpora.
 
 | construct | c | cpp | js | py |
 |---|---|---|---|---|
-| ternary `c ? a : b` as a value | OK | OK | REFUSED | OK |
+| ternary `c ? a : b` as a value | OK | OK | OK | OK |
 | `if` as a value, statement branches | REFUSED | OK | REFUSED | OK |
 | `if` as a value, single-expression arms | ERROR (use `?:`) | ERROR | ERROR | ERROR |
 | lambda literal `() Int32 { 2 }` | REFUSED | OK | REFUSED | OK |
-| struct declaration `P: Struct` | OK (non-generic) | OK | REFUSED | OK |
-| member assignment `p.x = 3` | OK | OK | REFUSED | OK |
-| `this` | OK | OK | REFUSED | OK |
-| char literal `'a'` | OK | OK | REFUSED | OK |
-| interpolated string `"${n}"` | OK | OK | REFUSED | OK |
-| `with` builder | OK (statement) | REFUSED | REFUSED | OK |
-| named construction `P { x = 7 }` | OK | OK | REFUSED | OK |
-| `initially` block | OK | OK | REFUSED | OK |
-| range value `r: Range<Int32> { 2..5 }` | OK | OK | REFUSED | OK |
-| call omitting a default-valued parameter | OK | OK | REFUSED | OK |
+| struct declaration `P: Struct` | OK (non-generic) | OK | OK | OK |
+| member assignment `p.x = 3` | OK | OK | OK | OK |
+| `this` | OK | OK | OK | OK |
+| char literal `'a'` | OK | OK | OK | OK |
+| interpolated string `"${n}"` | OK | OK | OK | OK |
+| `with` builder | OK (statement) | REFUSED | OK (statement) | OK |
+| named construction `P { x = 7 }` | OK | OK | OK | OK |
+| `initially` block | OK | OK | OK | OK |
+| range value `r: Range<Int32> { 2..5 }` | OK | OK | OK | OK |
+| call omitting a default-valued parameter | OK | OK | OK | OK |
 | `try` as a value | REFUSED | REFUSED | REFUSED | OK |
-| `@_static_assert` | OK | OK | REFUSED | OK |
+| `@_static_assert` | OK | OK | OK | OK |
 | trait declaration | OK | OK | OK | REFUSED |
 | `Maybe`, `List`, `Map`, `Float64`, `for` range, `break` | OK | OK | OK | OK |
 
@@ -37,12 +37,15 @@ omitted default argument are from the C backend's later work on those forms and 
   trait, and holds only scalar or `Str` fields (a class- or container-typed field would be
   a value copy sharing its storage); a generic struct is refused. A C `Range` stores 64-bit
   integer ends, so a floating-point range value is refused rather than truncated.
-- The JS backend refuses the forms C has since taken on: a ternary value, `this`, a char
+- The JS backend now lowers the same syntax slice as C: a ternary value, `this`, a char
   literal, a member store, a static assert, interpolation, named construction, `initially`,
-  `with`, a stored range and an omitted default argument. C is the target that matters for
-  the Pico, so the forms still refused on C are its work list.
-- `with` lowers only on py, on C in statement position, and at module level on cpp. A `with`
-  inside a function is refused by cpp.
+  a statement `with`, a stored range and an omitted default argument. It still refuses a
+  lambda literal, a `try` used as a value, a conformance test, a const type argument, a
+  call-site `mut` argument, the `@_set`/`@_map` builders, a `with` used as a value, and an
+  `if` value with statement branches. A JS value struct lowers to a class, so its copies
+  share the instance rather than cloning it as C's value struct does.
+- `with` lowers on py, on C and JS in statement position, and at module level on cpp. A
+  `with` inside a function is refused by cpp.
 - `try` as a value lowers only on py.
 - Traits do not lower on py.
 - A `with` builder needs every field declared `Mutable`, or the rule error follows.

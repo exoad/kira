@@ -26,8 +26,17 @@ import java.io.File
 import java.nio.file.Files
 
 internal fun KiraJSCodeGenerator.emitBinaryExpr(binaryExpr: BinaryExpr) {
-        // `x in r` and a range as a value need the typed model, which this backend does not read.
+        // `x in r` is the Range's containment test; `x in a..b` builds the range in place.
         if (binaryExpr.operator == BinaryOp.IN) {
+            val rhs = binaryExpr.rightExpr
+            if (rhs is RangeExpr || receiverTypeOf(rhs) == "Range") {
+                buffer.append("kira_range_contains(")
+                rhs.accept(this)
+                buffer.append(", ")
+                binaryExpr.leftExpr.accept(this)
+                buffer.append(")")
+                return
+            }
             throw UnsupportedConstruct(binaryExpr, "`in` outside a while-in loop (x in a..b, x in r)", targetName)
         }
         val op = binaryExpr.operator
@@ -77,6 +86,12 @@ internal fun KiraJSCodeGenerator.emitFunctionCallExpr(functionCallExpr: Function
 
         if (nameExpr is MemberAccessExpr) {
             emitMethodCall(functionCallExpr, nameExpr, args)
+            return
+        }
+        // Inside `recv with { ... }`, a bare call of one of the receiver's members is that member.
+        val withReceiver = withReceivers.lastOrNull()
+        if (nameExpr is Identifier && withReceiver?.type != null && isMemberOf(withReceiver.type, nameExpr.value)) {
+            emitMethodCall(functionCallExpr, MemberAccessExpr(withReceiver.expr, nameExpr), args)
             return
         }
         // In a magic type's body, a bare name of one of its members is a call on `self`.
@@ -146,7 +161,12 @@ internal fun KiraJSCodeGenerator.emitIntrinsicExpr(intrinsicExpr: IntrinsicExpr)
         val rawName = intrinsicExpr.intrinsicKey.name
         val args = intrinsicExpr.parameters ?: emptyList()
         if (rawName == "_static_assert") {
-            throw UnsupportedConstruct(intrinsicExpr, "@_static_assert", targetName)
+            buffer.append("kira_assert(")
+            args.getOrNull(0)?.accept(this)
+            buffer.append(", ")
+            if (args.size > 1) args[1].accept(this) else buffer.append("\"static assertion failed\"")
+            buffer.append(")")
+            return
         }
         if (isPrintLike(rawName)) {
             emitPrintCall(rawName, args)
@@ -233,6 +253,20 @@ internal fun KiraJSCodeGenerator.emitMemberAccessExpr(memberAccessExpr: MemberAc
 
 internal fun KiraJSCodeGenerator.emitIdentifier(identifier: Identifier) {
         val name = identifier.value
+        // Inside `recv with { ... }`, a bare field of the receiver is that field. The receiver
+        // expression itself is exempt, or `items with { add(1) }` would read `items.items`.
+        val withReceiver = withReceivers.lastOrNull()
+        if (withReceiver?.type != null &&
+            withReceiver.expr !== identifier &&
+            !suppressThisRewrite &&
+            !knownValueTypes.containsKey(name) &&
+            classFieldsFor(withReceiver.type).any { it.name.value == name }
+        ) {
+            withReceiver.expr.accept(this)
+            buffer.append(".")
+            buffer.append(name)
+            return
+        }
         // Inside a method body, bare field names become this.field.
         val cls = currentMethodClass
         if (cls != null &&
@@ -249,7 +283,138 @@ internal fun KiraJSCodeGenerator.emitIdentifier(identifier: Identifier) {
 
 internal fun KiraJSCodeGenerator.emitRangeExpr(rangeExpr: RangeExpr) {
         // A while-in loop's own range never reaches here; any other is a Range value.
-        throw UnsupportedConstruct(rangeExpr, "a range as a value (a..b outside a while-in loop's head)", targetName)
+        buffer.append("new KiraRange(")
+        rangeExpr.begin.accept(this)
+        buffer.append(", ")
+        rangeExpr.end.accept(this)
+        buffer.append(", ")
+        buffer.append(if (rangeExpr.exclusive) "true" else "false")
+        buffer.append(")")
+    }
+
+internal fun KiraJSCodeGenerator.emitCharLiteral(charLiteral: CharLiteral) {
+        // Char is one byte (0..255), the same number the C backend stores in UInt8.
+        buffer.append(charLiteral.value)
+    }
+
+internal fun KiraJSCodeGenerator.emitIfExpr(ifExpr: IfExpr) {
+        val thenValue = ifExpr.thenBranch.singleOrNull()?.expr
+        val elseValue = ifExpr.elseBranch.singleOrNull()?.expr
+        if (thenValue == null || elseValue == null) {
+            throw UnsupportedConstruct(ifExpr, "an if-expression with statement branches", targetName)
+        }
+        buffer.append("(")
+        ifExpr.condition.accept(this)
+        buffer.append(" ? ")
+        thenValue.accept(this)
+        buffer.append(" : ")
+        elseValue.accept(this)
+        buffer.append(")")
+    }
+
+internal fun KiraJSCodeGenerator.emitPlaceAssignmentExpr(placeAssignmentExpr: PlaceAssignmentExpr) {
+        val operator = placeAssignmentExpr.operator
+        if (operator != null) {
+            val opName = OperatorIntrinsics.binaryName(operator)
+            if (opName != null && isKnownNonPrimitive(placeAssignmentExpr.target)) {
+                placeAssignmentExpr.target.accept(this)
+                buffer.append(" = ")
+                emitOperatorCall(opName, listOf(placeAssignmentExpr.target, placeAssignmentExpr.value))
+                return
+            }
+            placeAssignmentExpr.target.accept(this)
+            buffer.append(" ${binaryOpSymbol(operator)}= ")
+            placeAssignmentExpr.value.accept(this)
+            return
+        }
+        placeAssignmentExpr.target.accept(this)
+        buffer.append(" = ")
+        placeAssignmentExpr.value.accept(this)
+    }
+
+/** `"text ${hole}"` as JS string concatenation, with Char and Bool rendered as Kira does. */
+internal fun KiraJSCodeGenerator.emitInterpolatedStringLiteral(literal: InterpolatedStringLiteral) {
+        val parts = literal.parts.filterNot { it is InterpolationPart.Text && it.text.isEmpty() }
+        if (parts.isEmpty()) {
+            buffer.append("\"\"")
+            return
+        }
+        buffer.append("(")
+        parts.forEachIndexed { index, part ->
+            if (index > 0) buffer.append(" + ")
+            when (part) {
+                is InterpolationPart.Text -> {
+                    buffer.append("\"")
+                    buffer.append(escapeJsString(part.text))
+                    buffer.append("\"")
+                }
+                is InterpolationPart.Hole -> {
+                    when (jsScalarTypeOf(part.expr)) {
+                        "Str" -> part.expr.accept(this)
+                        "Char" -> {
+                            buffer.append("String.fromCharCode(")
+                            part.expr.accept(this)
+                            buffer.append(")")
+                        }
+                        "Bool" -> {
+                            buffer.append("(")
+                            part.expr.accept(this)
+                            buffer.append(" ? \"true\" : \"false\")")
+                        }
+                        else -> {
+                            buffer.append("String(")
+                            part.expr.accept(this)
+                            buffer.append(")")
+                        }
+                    }
+                }
+            }
+        }
+        buffer.append(")")
+    }
+
+internal fun KiraJSCodeGenerator.jsScalarTypeOf(expr: Expr): String? = when (expr) {
+        is StringLiteral, is InterpolatedStringLiteral -> "Str"
+        is CharLiteral -> "Char"
+        is IntegerLiteral -> if (expr.value in Int.MIN_VALUE..Int.MAX_VALUE) "Int32" else "Int64"
+        is FloatLiteral -> "Float64"
+        is Identifier -> when (expr.value) {
+            "true", "false" -> "Bool"
+            else -> knownValueTypes[expr.value] ?: fieldTypes[expr.value]
+        }
+        is MemberAccessExpr -> (expr.member as? Identifier)?.value?.let { fieldTypes[it] ?: knownValueTypes[it] }
+        is FunctionCallExpr -> receiverTypeOf(expr)
+        is UnaryExpr -> if (expr.operator == UnaryOp.NOT) "Bool" else jsScalarTypeOf(expr.operand)
+        is BinaryExpr -> jsScalarTypeOf(expr.leftExpr) ?: jsScalarTypeOf(expr.rightExpr)
+        is TypeCastExpr -> typeNameOf(expr.type)
+        is ObjectInitExpr -> typeNameOf(expr.typeName)
+        else -> null
+    }
+
+/**
+ * A statement-position `recv with { ... }`: bare fields and member calls act on the receiver.
+ * Like C, the receiver must be a name, a field, or `this`, so it is evaluated once.
+ */
+internal fun KiraJSCodeGenerator.emitWithStatement(withExpr: WithExpr) {
+        val receiver = withExpr.receiver
+        if (receiver !is Identifier && receiver !is MemberAccessExpr && receiver !is ThisExpr) {
+            throw UnsupportedConstruct(
+                withExpr,
+                "a `with` over a value that is not a name or field (the receiver must be evaluated once)",
+                targetName,
+            )
+        }
+        val type = when (receiver) {
+            is ThisExpr -> currentMethodClass ?: magicSelfType
+            else -> receiverTypeOf(receiver)
+        } ?: throw UnsupportedConstruct(withExpr, "a `with` whose receiver type the JS backend cannot name", targetName)
+        appendIndentedLine("{")
+        indentLevel++
+        withReceivers.addLast(KiraJSCodeGenerator.WithReceiver(receiver, type))
+        withExpr.body.forEach { it.accept(this) }
+        withReceivers.removeLast()
+        indentLevel--
+        appendIndentedLine("}")
     }
 
 internal fun KiraJSCodeGenerator.emitArrayIndexExpr(arrayIndexExpr: ArrayIndexExpr) {
@@ -290,15 +455,59 @@ internal fun KiraJSCodeGenerator.emitTryExpr(tryExpr: TryExpr) {
     }
 
 internal fun KiraJSCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitExpr) {
-        // A primitive's block is its one value (typed as `x: T { value }` is); a user type of that name is built as any class.
-        if (objectInitExpr is PrimInitExpr && !userClassNames.contains(typeNameOf(objectInitExpr.typeName))) {
+        // A primitive's block is its one value (typed as `x: T { value }` is); a user type of
+        // that name is built as any class. A value struct's block is also its one value, the
+        // shape `p: Pair { Pair { ... } }` uses.
+        val initialType = typeNameOf(objectInitExpr.typeName)
+        if (objectInitExpr is PrimInitExpr &&
+            (!userClassNames.contains(initialType) || structNames.contains(initialType))
+        ) {
             objectInitExpr.value.accept(this)
+            return
+        }
+        val baseName = baseTypeNameOf(objectInitExpr.typeName)
+        val typeName = initialType
+        if (userClassNames.contains(typeName)) {
+            val fields = classFieldsFor(typeName)
+            val args = arrayOfNulls<Expr>(fields.size)
+            objectInitExpr.positionalArgs.forEachIndexed { index, arg ->
+                if (index >= args.size) {
+                    throw UnsupportedConstruct(
+                        objectInitExpr,
+                        "a construction with more values than '$typeName' has fields",
+                        targetName,
+                    )
+                }
+                args[index] = arg
+            }
+            objectInitExpr.namedArgs.forEach { named ->
+                val index = fields.indexOfFirst { it.name.value == named.name.value }
+                if (index < 0) {
+                    throw UnsupportedConstruct(
+                        objectInitExpr,
+                        "named construction '$typeName { ${named.name.value} = ... }' names no field",
+                        targetName,
+                    )
+                }
+                if (args[index] != null) {
+                    throw UnsupportedConstruct(objectInitExpr, "constructed field '${named.name.value}' twice", targetName)
+                }
+                args[index] = named.value
+            }
+            buffer.append("new ")
+            buffer.append(typeName)
+            buffer.append("(")
+            args.forEachIndexed { index, given ->
+                if (index > 0) buffer.append(", ")
+                val value = given ?: fields[index].value
+                if (value != null) value.accept(this) else buffer.append("undefined")
+            }
+            buffer.append(")")
             return
         }
         if (objectInitExpr.namedArgs.isNotEmpty()) {
             throw UnsupportedConstruct(objectInitExpr, "named construction 'T { field = value }'", targetName)
         }
-        val baseName = baseTypeNameOf(objectInitExpr.typeName)
         if (objectInitExpr.positionalArgs.isEmpty()) {
             when (baseName) {
                 "Map", "List", "Set", "Stack", "Queue", "Deque" -> {

@@ -1,0 +1,23 @@
+// A value struct: fields, a method, an initially block and named construction.
+
+Pair: Struct {
+    pub a: Int32
+    pub b: Int32
+    pub sum: Int32 { 0 }
+
+    initially {
+        sum = a + b
+    }
+
+    pub total: () Int32 {
+        sum
+    }
+}
+
+main: () Void {
+    p: Pair { Pair { a = 2, b = 3 } }
+    println(p.total())
+    println(p.sum)
+    q: Pair { Pair { 4, 5 } }
+    println(q.total())
+}

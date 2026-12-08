@@ -85,6 +85,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override val targetName = "JS"
     override val defaultOutput: String = DEFAULT_OUTPUT
+    override val lowersOmittedDefaults: Boolean get() = true
 
     /**
      * User-declared identifiers the minifier may rename in the emitted user
@@ -126,6 +127,20 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     internal val methodParamNames = mutableMapOf<String, List<String>>()
     /** Method simple name -> the distinct parameter-name lists declared under it (classes and traits). */
     internal val methodParamNamesBySimpleName = mutableMapOf<String, MutableSet<List<String>>>()
+    /** "Class.method" -> the parameter declarations, so a call can omit a defaulted one. */
+    internal val methodParamDefaults = mutableMapOf<String, List<FunctionDeclParameterExpr>>()
+    internal val methodParamDefaultsBySimpleName = mutableMapOf<String, MutableSet<List<FunctionDeclParameterExpr>>>()
+    /** Free function name -> its parameter declarations with defaults. */
+    internal val functionParamDefaults = mutableMapOf<String, List<FunctionDeclParameterExpr>>()
+    /** User class or value struct name -> its field declarations, in construction order. */
+    internal val userClassFields = mutableMapOf<String, List<VariableDecl>>()
+    /** Value struct names, distinct from classes for the single-value block rule. */
+    internal val structNames = mutableSetOf<String>()
+    /** The receiver stack of a statement `recv with { ... }`. */
+    internal val withReceivers = ArrayDeque<WithReceiver>()
+    internal data class WithReceiver(val expr: Expr, val type: String?)
+    /** A serial for a stored-range loop's temporary. */
+    internal var rangeSerial = 0
     /** Non-magic user class names (generic templates included, erased in JS). */
     internal val userClassNames = mutableSetOf<String>()
     internal var emittingClassMembers = false
@@ -165,6 +180,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
                 val expr: Any? = when (stmt) {
                     is FunctionDecl -> stmt
                     is ClassDecl -> stmt
+                    is StructDecl -> stmt
                     is Statement -> stmt.expr
                     else -> null
                 }
@@ -174,27 +190,17 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
                             val name = functionLikeName(expr.name)
                             knownValueTypes[name] = typeNameOf(expr.def.returnTypeSpecifier)
                             functionParamNames[name] = expr.def.parameters.map { it.name.value }
+                            if (expr.def.parameters.any { it.defaultValue != null }) {
+                                functionParamDefaults[name] = expr.def.parameters
+                            }
                             if (name == "main") hasMain = true
                         }
                     }
                     is ClassDecl -> {
-                        if (isMagicDecl(expr)) return@forEach
-                        val base = baseTypeNameOf(expr.name)
-                        if (isOpaqueTypeName(base)) return@forEach
-                        userClassNames.add(base)
-                        expr.members.filterIsInstance<VariableDecl>().forEach { field ->
-                            fieldTypes[field.name.value] = typeNameOf(field.type)
-                            recordContainerTypeArgs(field.name.value, field.type)
-                        }
-                        expr.members.filterIsInstance<FunctionDecl>().forEach { method ->
-                            if (method.isStub()) return@forEach
-                            val mname = functionLikeName(method.name)
-                            methodsByClass.getOrPut(base) { mutableSetOf() }.add(mname)
-                            methodReturnTypes["$base.$mname"] = typeNameOf(method.def.returnTypeSpecifier)
-                            val paramNames = method.def.parameters.map { it.name.value }
-                            methodParamNames["$base.$mname"] = paramNames
-                            methodParamNamesBySimpleName.getOrPut(mname) { linkedSetOf() }.add(paramNames)
-                        }
+                        if (!isMagicDecl(expr)) collectObjectType(expr.name, expr.members)
+                    }
+                    is StructDecl -> {
+                        if (!isMagicDecl(expr)) collectObjectType(expr.name, expr.members, isStruct = true)
                     }
                     is TraitDecl -> {
                         if (isMagicDecl(expr)) return@forEach
@@ -206,6 +212,33 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
                     }
                     else -> {}
                 }
+            }
+        }
+    }
+
+    /** Register one class or value struct's fields and methods before any body is emitted. */
+    internal fun collectObjectType(name: Type, members: List<Decl>, isStruct: Boolean = false) {
+        val base = baseTypeNameOf(name)
+        if (isOpaqueTypeName(base)) return
+        userClassNames.add(base)
+        if (isStruct) structNames.add(base)
+        val fields = members.filterIsInstance<VariableDecl>()
+        userClassFields[base] = fields
+        fields.forEach { field ->
+            fieldTypes[field.name.value] = typeNameOf(field.type)
+            recordContainerTypeArgs(field.name.value, field.type)
+        }
+        members.filterIsInstance<FunctionDecl>().forEach { method ->
+            if (method.isStub()) return@forEach
+            val mname = functionLikeName(method.name)
+            methodsByClass.getOrPut(base) { mutableSetOf() }.add(mname)
+            methodReturnTypes["$base.$mname"] = typeNameOf(method.def.returnTypeSpecifier)
+            val paramNames = method.def.parameters.map { it.name.value }
+            methodParamNames["$base.$mname"] = paramNames
+            methodParamNamesBySimpleName.getOrPut(mname) { linkedSetOf() }.add(paramNames)
+            if (method.def.parameters.any { it.defaultValue != null }) {
+                methodParamDefaults["$base.$mname"] = method.def.parameters
+                methodParamDefaultsBySimpleName.getOrPut(mname) { linkedSetOf() }.add(method.def.parameters)
             }
         }
     }
@@ -393,6 +426,10 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
                 null
             }
             is StringLiteral -> "Str"
+            is InterpolatedStringLiteral -> "Str"
+            is CharLiteral -> "Char"
+            is RangeExpr -> "Range"
+            is ThisExpr -> currentMethodClass ?: magicSelfType
             is ObjectInitExpr -> typeNameOf(expr.typeName)
             // `xs[i]` has the container's declared element type.
             is ArrayIndexExpr -> elementTypeOf(expr.originExpr)
@@ -417,6 +454,25 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
             else -> null
         } ?: return null
         return containerTypeArgs[name]?.firstOrNull()
+    }
+
+    /** Declared fields of a class or value struct, in construction order. */
+    internal fun classFieldsFor(typeName: String): List<VariableDecl> = userClassFields[typeName].orEmpty()
+
+    private val collectionMethods = setOf(
+        "add", "set", "remove", "removeAt", "clear", "addAll", "get", "size", "isEmpty",
+        "contains", "containsKey", "containsValue", "keys", "valuesArr", "entries", "clone",
+        "toArr", "put", "push", "pop", "peek", "enqueue", "dequeue",
+        "pushFront", "pushBack", "popFront", "popBack",
+    )
+
+    /** True when [name] is a member a `with` block can call on a receiver of [type]. */
+    internal fun isMemberOf(type: String, name: String): Boolean {
+        if (methodsByClass[type]?.contains(name) == true) return true
+        if (compilationUnit.bodiedMagicMember(type, name) != null) return true
+        if (isStrType(type) && name in strMethods) return true
+        if (isNumScalar(type) && name in numMethods) return true
+        return type in setOf("Arr", "List", "Map", "Set", "Stack", "Queue", "Deque") && name in collectionMethods
     }
 
 
@@ -547,7 +603,18 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         fieldTypes.clear()
         methodReturnTypes.clear()
         methodsByClass.clear()
+        methodParamNames.clear()
+        methodParamNamesBySimpleName.clear()
+        methodParamDefaults.clear()
+        methodParamDefaultsBySimpleName.clear()
+        functionParamNames.clear()
+        functionParamDefaults.clear()
+        userClassFields.clear()
+        structNames.clear()
         userClassNames.clear()
+        containerTypeArgs.clear()
+        withReceivers.clear()
+        rangeSerial = 0
         indentLevel = 0
         emittingClassMembers = false
         currentMethodClass = null
@@ -598,6 +665,47 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         emitUseStatement(useStatement)
     }
 
+    override fun visitStatement(statement: Statement) {
+        val expr = statement.expr
+        if (expr is WithExpr) {
+            emitWithStatement(expr)
+            return
+        }
+        super.visitStatement(statement)
+    }
+
+    override fun visitThisExpr(thisExpr: ThisExpr) {
+        buffer.append("this")
+    }
+
+    override fun visitCharLiteral(charLiteral: CharLiteral) {
+        emitCharLiteral(charLiteral)
+    }
+
+    override fun visitInterpolatedStringLiteral(interpolatedStringLiteral: InterpolatedStringLiteral) {
+        emitInterpolatedStringLiteral(interpolatedStringLiteral)
+    }
+
+    override fun visitIfExpr(ifExpr: IfExpr) {
+        emitIfExpr(ifExpr)
+    }
+
+    override fun visitPlaceAssignmentExpr(placeAssignmentExpr: PlaceAssignmentExpr) {
+        emitPlaceAssignmentExpr(placeAssignmentExpr)
+    }
+
+    override fun visitWithExpr(withExpr: WithExpr) {
+        throw UnsupportedConstruct(
+            withExpr,
+            "a `with` builder used as a value (only a statement `recv with { ... }` is lowered)",
+            targetName,
+        )
+    }
+
+    override fun visitStructDecl(structDecl: StructDecl) {
+        emitStructDecl(structDecl)
+    }
+
 
 
     override fun visitBinaryExpr(binaryExpr: BinaryExpr) {
@@ -619,19 +727,49 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         val nameExpr = functionCallExpr.name
         val calleeName: String
         val parameterNames: List<String>?
+        val defaults: List<FunctionDeclParameterExpr>?
         if (nameExpr is MemberAccessExpr) {
             calleeName = (nameExpr.member as? Identifier)?.value ?: "_anon"
             val recvType = receiverTypeOf(nameExpr.origin)
             parameterNames = methodParamNames["$recvType.$calleeName"]
                 ?: methodParamNamesBySimpleName[calleeName]?.singleOrNull()
+            defaults = methodParamDefaults["$recvType.$calleeName"]
+                ?: methodParamDefaultsBySimpleName[calleeName]?.singleOrNull()
         } else {
             calleeName = functionLikeName(nameExpr)
             val cls = currentMethodClass
-            parameterNames = if (cls != null && methodsByClass[cls]?.contains(calleeName) == true) {
+            val isClassMethod = cls != null && methodsByClass[cls]?.contains(calleeName) == true
+            parameterNames = if (isClassMethod) {
                 methodParamNames["$cls.$calleeName"]
             } else {
                 functionParamNames[calleeName]
             }
+            defaults = if (isClassMethod) {
+                methodParamDefaults["$cls.$calleeName"]
+            } else {
+                functionParamDefaults[calleeName]
+            }
+        }
+        if (defaults != null) {
+            val slots = arrayOfNulls<Expr>(defaults.size)
+            functionCallExpr.positionalParameters.forEachIndexed { index, arg ->
+                if (index >= slots.size) {
+                    throw IllegalStateException("Call to '$calleeName' has more arguments than parameters")
+                }
+                slots[index] = arg.value
+            }
+            functionCallExpr.namedParameters.forEach { named ->
+                val index = defaults.indexOfFirst { it.name.value == named.name.value }
+                if (index < 0) {
+                    throw IllegalStateException("Call to '$calleeName' names no parameter '${named.name.value}'")
+                }
+                if (slots[index] != null) {
+                    throw IllegalStateException("Call to '$calleeName' gives parameter '${named.name.value}' twice")
+                }
+                slots[index] = named.value
+            }
+            // A missing slot is the callee's own default parameter, applied by JS on undefined.
+            return slots.map { it ?: Identifier("undefined") }
         }
         return when (val binding = NamedArguments.bind(functionCallExpr, calleeName, parameterNames)) {
             is NamedArguments.Binding.Ordered -> binding.arguments

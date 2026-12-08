@@ -1,0 +1,8 @@
+PROJECT: Project { } with {
+    name = "golden.js.with"
+    srcDir = "src"
+    target = "js"
+    minify = false
+    types = "strict"
+    dependencies = @mapOf("kira_stdlib", "../../../../../kira")
+}
