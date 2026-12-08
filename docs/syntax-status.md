@@ -46,8 +46,9 @@ their `c-golden` and `js-golden` corpora.
   copy method; declarations, assignments, call arguments and returns copy the value, a
   nested struct field is copied recursively, and storing a struct in a container, a
   `Maybe`, a `Result` or a tuple copies it and reading it out copies it again, matching
-  C++'s value semantics. `==` on a struct compares its fields recursively, and an `Arr`,
-  a `List` and a tuple compare by value too. JS also accepts a struct-typed field that C
+  C++'s value semantics. `==` on a struct compares its fields recursively, a class-typed
+  field compares by identity as C++'s shared_ptr and py's objects do, and an `Arr`, a
+  `List` and a tuple compare by value too. JS also accepts a struct-typed field that C
   refuses.
 - `with` lowers on py, on C and JS in statement position, and at module level on cpp. A
   `with` inside a function is refused by cpp.
