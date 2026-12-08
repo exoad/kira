@@ -49,4 +49,30 @@ main: () Void {
     held: T2<Point, Int32> { second = 9, first = p }
     p.bump()
     println(held.first.total())
+
+    q: Point { 1, 2 }
+    inner: T2<Point, Int32> { second = 9, first = q }
+
+    outer: T2<T2<Point, Int32>, T3<Int32, Int32, Int32>> {
+        second = T3<Int32, Int32, Int32> { third = 30, first = 10, second = 20 },
+        first = inner
+    }
+    q.bump()
+    println(outer.first.first.total())
+    println(outer.second.first + outer.second.second + outer.second.third)
+
+    same: T2<T2<Point, Int32>, T3<Int32, Int32, Int32>> {
+        first = T2<Point, Int32> { first = Point { 1, 2 }, second = 9 },
+        second = T3<Int32, Int32, Int32> { 10, 20, 30 }
+    }
+    println(outer == same)
+    println(outer != same)
+
+    bag: T7<T3<Int32, Int32, Int32>, Pair<Str, Int32>, Int32, Int32, Int32, Int32, Int32> {
+        seventh = 7,
+        first = T3<Int32, Int32, Int32> { third = 3, first = 1, second = 2 },
+        second = Pair<Str, Int32> { second = 21, first = "n" },
+        third = 3, fourth = 4, fifth = 5, sixth = 6
+    }
+    println(bag.first.third + bag.second.second + bag.seventh)
 }
