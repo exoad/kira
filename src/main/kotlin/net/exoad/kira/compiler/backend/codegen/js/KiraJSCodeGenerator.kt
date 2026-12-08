@@ -411,7 +411,15 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
             is Identifier -> knownValueTypes[expr.value] ?: fieldTypes[expr.value]
             is MemberAccessExpr -> {
                 val memberName = (expr.member as? Identifier)?.value
-                memberName?.let { fieldTypes[it] } ?: knownValueTypes[memberName]
+                if (memberName != null && isTupleTypeName(receiverTypeOf(expr.origin))) {
+                    // A tuple's field read has its declared type, so `t.first` a struct copies as one.
+                    val originName = valueNameOf(expr.origin)
+                    val index = tupleFieldIndex(memberName)
+                    val args = originName?.let { containerTypeArgs[it] }
+                    if (args != null && index != null) args.getOrNull(index) else fieldTypes[memberName]
+                } else {
+                    memberName?.let { fieldTypes[it] } ?: knownValueTypes[memberName]
+                }
             }
             is FunctionCallExpr -> {
                 val name = functionLikeName(expr.name)
@@ -439,13 +447,35 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         }
     }
 
-    /** Container-typed name -> its type arguments (`List<Str>` -> [Str]). */
+    /** Container- or tuple-typed name -> its type arguments (`List<Str>` -> [Str], `T2<Str, Int>` -> [Str, Int]). */
     internal val containerTypeArgs = mutableMapOf<String, List<String>>()
 
     internal fun recordContainerTypeArgs(name: String, type: Type) {
         if (type.children.isEmpty()) return
-        if (!isCollectionType(baseTypeNameOf(type))) return
+        val base = baseTypeNameOf(type)
+        if (!isCollectionType(base) && !isTupleTypeName(base)) return
         containerTypeArgs[name] = type.children.map { baseTypeNameOf(it) }
+    }
+
+    /** The simple name an expression is filed under in [containerTypeArgs]. */
+    internal fun valueNameOf(expr: Expr): String? = when (expr) {
+        is Identifier -> expr.value
+        is MemberAccessExpr -> (expr.member as? Identifier)?.value
+        else -> null
+    }
+
+    /** `T<n>` and the `Pair` alias, whose runtime shape is a tuple too; a user type of that name is not one. */
+    internal fun isTupleTypeName(typeName: String?): Boolean =
+        typeName != null && !userClassNames.contains(typeName) &&
+            (typeName == "Pair" || Builtins.tupleArity(typeName) != null)
+
+    /** `first`..`tenth` then `item11`, `item12`, ...; null for a name no tuple field has. */
+    internal fun tupleFieldIndex(name: String): Int? {
+        val fixed = listOf("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
+        val index = fixed.indexOf(name)
+        if (index >= 0) return index
+        if (!name.startsWith("item")) return null
+        return name.removePrefix("item").toIntOrNull()?.minus(1)?.takeIf { it >= fixed.size }
     }
 
     /** Declared element type of a container-typed expression, when it is a plain name. */
@@ -470,11 +500,11 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         buffer.append(").__kira_copy()")
     }
 
-    /** Emit [expr] as a fresh value of [typeName], copying an Arr's or a Maybe's contents too. */
+    /** Emit [expr] as a fresh value of [typeName], copying an Arr's, Maybe's, Result's or tuple's contents too. */
     internal fun emitValueCopy(expr: Expr, typeName: String?) {
         when {
             isStructTypeName(typeName) -> emitStructCopy(expr)
-            typeName == "Arr" || typeName == "Maybe" -> {
+            typeName == "Arr" || typeName == "Maybe" || typeName == "Result" || isTupleTypeName(typeName) -> {
                 buffer.append("kira_value_copy(")
                 expr.accept(this)
                 buffer.append(")")
@@ -499,12 +529,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     }
 
     internal fun emitCallArgument(expr: Expr) {
-        val typeName = receiverTypeOf(expr)
-        when {
-            isStructTypeName(typeName) -> emitStructCopy(expr)
-            typeName == "Arr" || typeName == "Maybe" -> emitValueCopy(expr, typeName)
-            else -> expr.accept(this)
-        }
+        emitValueCopy(expr, receiverTypeOf(expr))
     }
 
     private val collectionMethods = setOf(
@@ -830,6 +855,20 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     internal fun emitMethodCall(call: FunctionCallExpr, nameExpr: MemberAccessExpr, args: List<Expr>) {
         val methodName = (nameExpr.member as? Identifier)?.value ?: "_anon"
         val recvType = receiverTypeOf(nameExpr.origin)
+
+        // `Result.success(v)` and `Result.error(e)` are compiler-known factories (D39).
+        val originName = (nameExpr.origin as? Identifier)?.value
+        if (originName == "Result" && !userClassNames.contains("Result") &&
+            (methodName == "success" || methodName == "error")
+        ) {
+            buffer.append(if (methodName == "success") "kira_ok(" else "kira_err(")
+            args.forEachIndexed { index, arg ->
+                if (index > 0) buffer.append(", ")
+                emitCallArgument(arg)
+            }
+            buffer.append(")")
+            return
+        }
 
         // Str is a JS primitive: rewrite to kira_str_* helpers.
         if (recvType != null && isStrType(recvType) && methodName in strMethods) {

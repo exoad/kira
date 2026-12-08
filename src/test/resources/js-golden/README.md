@@ -15,4 +15,5 @@ The cases cover the JS syntax slice end to end: interpolation, `this`, char lite
 stores, `initially`, named construction, omitted defaults, stored ranges and `in`, statement
 `with`, static asserts, and value structs with copies at declarations, assignments, call
 arguments and returns, including structs nested several levels deep and structs held in
-`Arr`, `List`, `Map`, `Set`, `Stack`, `Queue`, `Deque` and `Maybe`.
+`Arr`, `List`, `Map`, `Set`, `Stack`, `Queue`, `Deque`, `Maybe`, `Result` and tuples, plus
+struct equality (recursively, and over an `Arr` or a `List` field) and tuple equality.

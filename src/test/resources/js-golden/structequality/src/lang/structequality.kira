@@ -1,0 +1,52 @@
+// `==` on a value struct compares every field, recursively, as C++'s defaulted
+// operator== and py's __eq__ do. A List, an Arr and a tuple compare by value too.
+
+Point: Struct {
+    pub x: Int32
+    pub y: Int32
+}
+
+Rect: Struct {
+    pub lo: Point
+    pub hi: Point
+    pub tags: List<Str>
+}
+
+main: () Void {
+    a: Point { 1, 2 }
+    b: Point { 1, 2 }
+    c: Point { 1, 3 }
+    println(a == b)
+    println(a != b)
+    println(a == c)
+    println(a != c)
+
+    r1: Rect { a, c, @listOf("x", "y") }
+    r2: Rect { b, Point { 1, 3 }, @listOf("x", "y") }
+    r3: Rect { a, c, @listOf("y", "x") }
+    println(r1 == r2)
+    println(r1 == r3)
+    println(r1 != r3)
+
+    xs: Arr<Point> { @arrOf(a, c) }
+    ys: Arr<Point> { @arrOf(b, Point { 1, 3 }) }
+    println(xs == ys)
+
+    ls: List<Point> { @listOf(a, c) }
+    lt: List<Point> { @listOf(b, c) }
+    println(ls == lt)
+
+    println(ls.contains(c))
+    println(ls.contains(Point { 9, 9 }))
+
+    set: Set<Point> { Set<Point> { } }
+    println(set.add(a))
+    println(set.add(b))
+    println(set.size())
+    println(set.remove(Point { 1, 2 }))
+    println(set.size())
+
+    m: Map<Str, Point> { Map<Str, Point> { } }
+    m.put("p", a)
+    println(m.containsValue(b))
+}

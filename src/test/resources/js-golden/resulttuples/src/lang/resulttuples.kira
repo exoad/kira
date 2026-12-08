@@ -1,0 +1,65 @@
+// A Result and a tuple are values too: a struct put into one is copied on the way
+// in, and a struct read out is copied again. A tuple compares by value.
+
+Pair: Struct {
+    pub a: Int32
+    pub b: Int32
+    pub sum: Int32 { 0 }
+
+    initially {
+        sum = a + b
+    }
+
+    pub bump: () Void {
+        a += 1
+        sum = a + b
+    }
+
+    pub total: () Int32 {
+        sum
+    }
+}
+
+wrap: (p: Pair) Result<Pair, Str> {
+    Result.success(p)
+}
+
+tag: (p: Pair) T2<Pair, Int32> {
+    T2<Pair, Int32> { p, 7 }
+}
+
+main: () Void {
+    p: Pair { 1, 2 }
+    r: Result<Pair, Str> { wrap(p) }
+    p.bump()
+    got: Pair { r.unwrap() }
+    got.bump()
+    println(r.unwrap().total())
+    println(got.total())
+
+    copied: Pair { r.value }
+    copied.bump()
+    println(r.value.total())
+
+    t: T2<Pair, Int32> { tag(p) }
+    p.bump()
+    println(t.first.total())
+    from: Pair { t.first }
+    from.bump()
+    println(t.first.total())
+
+    t2: T2<Pair, Int32> { t }
+    t.first.bump()
+    println(t2.first.total())
+
+    bad: Result<Pair, Str> { Result.error("no") }
+    println(bad.isErr())
+    println(bad.unwrapErr())
+
+    u: T2<Pair, Int32> { Pair { 5, 5 }, 7 }
+    v: T2<Pair, Int32> { Pair { 5, 5 }, 7 }
+    w: T2<Pair, Int32> { Pair { 5, 6 }, 7 }
+    println(u == v)
+    println(u != v)
+    println(u == w)
+}

@@ -125,7 +125,13 @@ object GeneratedTuples {
             out.append("class KiraT$n {\n")
             out.append("  constructor(${fields.joinToString(", ")}) {\n")
             fields.forEach { out.append("    this.$it = $it;\n") }
-            out.append("  }\n  size() { return $n; }\n}\n\n")
+            out.append("  }\n  size() { return $n; }\n")
+            out.append("  __kira_copy() {\n")
+            out.append("    return new KiraT$n(${fields.joinToString(", ") { "kira_value_copy(this.$it)" }});\n")
+            out.append("  }\n  __kira_eq(other) {\n")
+            out.append("    return other instanceof KiraT$n")
+            fields.forEach { out.append(" && kira_value_equals(this.$it, other.$it)") }
+            out.append(";\n  }\n}\n\n")
         }
         return out.toString()
     }

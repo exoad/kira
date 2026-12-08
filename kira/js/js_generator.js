@@ -174,32 +174,69 @@ class KiraMaybe {
 function kira_some(v) { return new KiraMaybe(true, v); }
 function kira_none() { return new KiraMaybe(false, undefined); }
 
-/* A value at a value boundary. A struct copies itself recursively, and an Arr or
- * a Maybe is a value too, so it copies what it holds; a class handle and every
- * scalar stay the same value, which is why a List or a Map is shared. */
+/* A value at a value boundary. A struct and a tuple copy themselves recursively,
+ * and an Arr, a Maybe or a Result is a value too, so it copies what it holds; a
+ * class handle and every scalar stay the same value, which is why a List or a Map
+ * is shared. */
 function kira_value_copy(v) {
   if (v == null) return v;
   if (typeof v.__kira_copy === "function") return v.__kira_copy();
   if (Array.isArray(v)) return v.map(kira_value_copy);
   if (v instanceof KiraMaybe) return new KiraMaybe(v.present, v._value);
+  if (v instanceof KiraResult) return new KiraResult(v.ok, v._value, v._error);
   return v;
+}
+
+/* Structural equality: a struct answers its own __kira_eq, and a tuple, a Maybe,
+ * a Result, an Arr and a List compare what they hold. A class handle is an identity,
+ * so two distinct ones are never equal. */
+function kira_value_equals(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  if (typeof a.__kira_eq === "function") return a.__kira_eq(b);
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!kira_value_equals(a[i], b[i])) return false;
+    return true;
+  }
+  if (a instanceof KiraMaybe) {
+    return b instanceof KiraMaybe && a.present === b.present &&
+      (!a.present || kira_value_equals(a._value, b._value));
+  }
+  if (a instanceof KiraResult) {
+    return b instanceof KiraResult && a.ok === b.ok &&
+      kira_value_equals(a._value, b._value) && kira_value_equals(a._error, b._error);
+  }
+  if (a instanceof KiraList) {
+    if (!(b instanceof KiraList) || a.values.length !== b.values.length) return false;
+    for (let i = 0; i < a.values.length; i++) if (!kira_value_equals(a.values[i], b.values[i])) return false;
+    return true;
+  }
+  return false;
 }
 
 class KiraResult {
   constructor(ok, value, error) {
     this.ok = ok;
-    this.value = value;
-    this.error = error;
+    this._value = kira_value_copy(value);
+    this._error = kira_value_copy(error);
   }
+  get value() { return kira_value_copy(this._value); }
+  get error() { return kira_value_copy(this._error); }
   isOk() { return this.ok; }
   isErr() { return !this.ok; }
   unwrap() {
     if (!this.ok) throw new Error("kira: unwrap() on an Err Result");
-    return this.value;
+    return kira_value_copy(this._value);
   }
   unwrapErr() {
     if (this.ok) throw new Error("kira: unwrapErr() on an Ok Result");
-    return this.error;
+    return kira_value_copy(this._error);
+  }
+  __kira_copy() { return new KiraResult(this.ok, this._value, this._error); }
+  __kira_eq(other) {
+    return other instanceof KiraResult && this.ok === other.ok &&
+      kira_value_equals(this._value, other._value) && kira_value_equals(this._error, other._error);
   }
 }
 
@@ -252,7 +289,7 @@ class KiraList {
     return kira_value_copy(this.values.splice(index, 1)[0]);
   }
   clear() { this.values.length = 0; }
-  contains(value) { return this.values.indexOf(value) >= 0; }
+  contains(value) { return this.values.some((v) => kira_value_equals(v, value)); }
   toArr() { return this.values.map(kira_value_copy); }
 }
 
@@ -269,12 +306,12 @@ class KiraSet {
     return true;
   }
   remove(value) {
-    const i = this.values.indexOf(value);
+    const i = this.values.findIndex((v) => kira_value_equals(v, value));
     if (i < 0) return false;
     this.values.splice(i, 1);
     return true;
   }
-  contains(value) { return this.values.indexOf(value) >= 0; }
+  contains(value) { return this.values.some((v) => kira_value_equals(v, value)); }
   toArr() { return this.values.map(kira_value_copy); }
   clear() { this.values.length = 0; }
 }
@@ -296,7 +333,7 @@ class KiraMap {
   }
   containsKey(key) { return this._m.has(key); }
   containsValue(value) {
-    for (const v of this._m.values()) if (v === value) return true;
+    for (const v of this._m.values()) if (kira_value_equals(v, value)) return true;
     return false;
   }
   keys() { return Array.from(this._m.keys()); }
@@ -364,11 +401,15 @@ function kira_deque_new() { return new KiraDeque(); }
 /* ---- Tuples ------------------------------------------------------------- */
 class KiraT0 {
   size() { return 0; }
+  __kira_copy() { return new KiraT0(); }
+  __kira_eq(other) { return other instanceof KiraT0; }
 }
 
 class KiraT1 {
   constructor(first) { this.first = first; }
   size() { return 1; }
+  __kira_copy() { return new KiraT1(kira_value_copy(this.first)); }
+  __kira_eq(other) { return other instanceof KiraT1 && kira_value_equals(this.first, other.first); }
 }
 
 class KiraT2 {
@@ -377,6 +418,11 @@ class KiraT2 {
     this.second = second;
   }
   size() { return 2; }
+  __kira_copy() { return new KiraT2(kira_value_copy(this.first), kira_value_copy(this.second)); }
+  __kira_eq(other) {
+    return other instanceof KiraT2 &&
+      kira_value_equals(this.first, other.first) && kira_value_equals(this.second, other.second);
+  }
 }
 
 class KiraT3 {
@@ -386,6 +432,14 @@ class KiraT3 {
     this.third = third;
   }
   size() { return 3; }
+  __kira_copy() {
+    return new KiraT3(
+      kira_value_copy(this.first), kira_value_copy(this.second), kira_value_copy(this.third));
+  }
+  __kira_eq(other) {
+    return other instanceof KiraT3 && kira_value_equals(this.first, other.first) &&
+      kira_value_equals(this.second, other.second) && kira_value_equals(this.third, other.third);
+  }
 }
 
 class KiraT4 {
@@ -396,6 +450,16 @@ class KiraT4 {
     this.fourth = fourth;
   }
   size() { return 4; }
+  __kira_copy() {
+    return new KiraT4(
+      kira_value_copy(this.first), kira_value_copy(this.second),
+      kira_value_copy(this.third), kira_value_copy(this.fourth));
+  }
+  __kira_eq(other) {
+    return other instanceof KiraT4 && kira_value_equals(this.first, other.first) &&
+      kira_value_equals(this.second, other.second) && kira_value_equals(this.third, other.third) &&
+      kira_value_equals(this.fourth, other.fourth);
+  }
 }
 
 class KiraT5 {
@@ -407,6 +471,16 @@ class KiraT5 {
     this.fifth = fifth;
   }
   size() { return 5; }
+  __kira_copy() {
+    return new KiraT5(
+      kira_value_copy(this.first), kira_value_copy(this.second), kira_value_copy(this.third),
+      kira_value_copy(this.fourth), kira_value_copy(this.fifth));
+  }
+  __kira_eq(other) {
+    return other instanceof KiraT5 && kira_value_equals(this.first, other.first) &&
+      kira_value_equals(this.second, other.second) && kira_value_equals(this.third, other.third) &&
+      kira_value_equals(this.fourth, other.fourth) && kira_value_equals(this.fifth, other.fifth);
+  }
 }
 
 class KiraT6 {
@@ -419,6 +493,17 @@ class KiraT6 {
     this.sixth = sixth;
   }
   size() { return 6; }
+  __kira_copy() {
+    return new KiraT6(
+      kira_value_copy(this.first), kira_value_copy(this.second), kira_value_copy(this.third),
+      kira_value_copy(this.fourth), kira_value_copy(this.fifth), kira_value_copy(this.sixth));
+  }
+  __kira_eq(other) {
+    return other instanceof KiraT6 && kira_value_equals(this.first, other.first) &&
+      kira_value_equals(this.second, other.second) && kira_value_equals(this.third, other.third) &&
+      kira_value_equals(this.fourth, other.fourth) && kira_value_equals(this.fifth, other.fifth) &&
+      kira_value_equals(this.sixth, other.sixth);
+  }
 }
 
 // An empty Arr is this one frozen array: no Arr can grow, and a write to it throws.

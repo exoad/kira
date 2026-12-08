@@ -44,9 +44,11 @@ their `c-golden` and `js-golden` corpora.
   call-site `mut` argument, the `@_set`/`@_map` builders, a `with` used as a value, and an
   `if` value with statement branches. A JS value struct lowers to a class with a generated
   copy method; declarations, assignments, call arguments and returns copy the value, a
-  nested struct field is copied recursively, and storing a struct in a container or a
-  `Maybe` copies it and reading it out copies it again, matching C++'s value semantics. JS
-  also accepts a struct-typed field that C refuses.
+  nested struct field is copied recursively, and storing a struct in a container, a
+  `Maybe`, a `Result` or a tuple copies it and reading it out copies it again, matching
+  C++'s value semantics. `==` on a struct compares its fields recursively, and an `Arr`,
+  a `List` and a tuple compare by value too. JS also accepts a struct-typed field that C
+  refuses.
 - `with` lowers on py, on C and JS in statement position, and at module level on cpp. A
   `with` inside a function is refused by cpp.
 - `try` as a value lowers only on py.

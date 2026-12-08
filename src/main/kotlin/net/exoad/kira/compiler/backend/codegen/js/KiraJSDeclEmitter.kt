@@ -228,6 +228,30 @@ internal fun KiraJSCodeGenerator.emitObjectTypeDecl(
             appendIndentedLine("return copy;")
             indentLevel--
             appendIndentedLine("}")
+
+            // `==` on a value struct compares every field, recursively, as C++'s defaulted
+            // operator== and py's __eq__ do. Field names are the minifier's own, so this body
+            // survives minification where a runtime walk over field names would not.
+            userSymbols.add("__kira_eq")
+            appendIndentedLine("__kira_eq(other) {")
+            indentLevel++
+            appendIndented("return other instanceof ")
+            buffer.append(className)
+            if (fields.isEmpty()) {
+                buffer.appendLine(";")
+            } else {
+                buffer.appendLine(" &&")
+                fields.forEachIndexed { index, field ->
+                    appendIndented("kira_value_equals(this.")
+                    buffer.append(field.name.value)
+                    buffer.append(", other.")
+                    buffer.append(field.name.value)
+                    buffer.append(")")
+                    buffer.appendLine(if (index == fields.size - 1) ";" else " &&")
+                }
+            }
+            indentLevel--
+            appendIndentedLine("}")
         }
 
         // Methods: plain prototype methods; JS dispatch is natural. A method's

@@ -40,6 +40,22 @@ internal fun KiraJSCodeGenerator.emitBinaryExpr(binaryExpr: BinaryExpr) {
             throw UnsupportedConstruct(binaryExpr, "`in` outside a while-in loop (x in a..b, x in r)", targetName)
         }
         val op = binaryExpr.operator
+        // A value struct, a tuple, an Arr or a List compares by value, the way C++'s
+        // defaulted operator== and py's __eq__ do.
+        val structuralEquality =
+            (op == BinaryOp.EQUALS || op == BinaryOp.NOT_EQUAL) &&
+                (isValueEqualityType(receiverTypeOf(binaryExpr.leftExpr)) ||
+                    isValueEqualityType(receiverTypeOf(binaryExpr.rightExpr)))
+        if (structuralEquality) {
+            buffer.append("(")
+            if (op == BinaryOp.NOT_EQUAL) buffer.append("!")
+            buffer.append("kira_value_equals(")
+            binaryExpr.leftExpr.accept(this)
+            buffer.append(", ")
+            binaryExpr.rightExpr.accept(this)
+            buffer.append("))")
+            return
+        }
         // Non-primitive operands desugar to the op_* overload.
         if (OperatorIntrinsics.binaryName(op) != null &&
             (isKnownNonPrimitive(binaryExpr.leftExpr) || isKnownNonPrimitive(binaryExpr.rightExpr))
@@ -374,6 +390,10 @@ internal fun KiraJSCodeGenerator.emitInterpolatedStringLiteral(literal: Interpol
         buffer.append(")")
     }
 
+/** The types whose `==` compares values: a struct, a tuple, an Arr and a List. */
+internal fun KiraJSCodeGenerator.isValueEqualityType(typeName: String?): Boolean =
+    isStructTypeName(typeName) || isTupleTypeName(typeName) || typeName == "Arr" || typeName == "List"
+
 internal fun KiraJSCodeGenerator.jsScalarTypeOf(expr: Expr): String? = when (expr) {
         is StringLiteral, is InterpolatedStringLiteral -> "Str"
         is CharLiteral -> "Char"
@@ -538,12 +558,17 @@ internal fun KiraJSCodeGenerator.emitObjectInitExpr(objectInitExpr: ObjectInitEx
             "Exception" -> "KiraException"
             else -> Builtins.tupleArity(baseName)?.let { "KiraT$it" } ?: baseName
         }
+        val tuple = isTupleTypeName(baseName)
         buffer.append("new ")
         buffer.append(ctorName)
         buffer.append("(")
         objectInitExpr.positionalArgs.forEachIndexed { i, arg ->
             if (i > 0) buffer.append(", ")
+            // A tuple's elements are values, so a struct (or an Arr, a Maybe, a Result, a
+            // nested tuple) goes in as a copy.
+            if (tuple) buffer.append("kira_value_copy(")
             arg.accept(this)
+            if (tuple) buffer.append(")")
         }
         buffer.append(")")
     }

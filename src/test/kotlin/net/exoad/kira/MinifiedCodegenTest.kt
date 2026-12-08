@@ -110,6 +110,80 @@ class MinifiedCodegenTest {
     }
 
     @Test
+    fun jsGenerateRunsMinifiedStructContainers() {
+        val n = node ?: return
+        withMinify {
+            val result = compile(
+                """
+                Pair: Struct {
+                    pub a: Int32
+                    pub b: Int32
+                    pub sum: Int32 { 0 }
+
+                    initially {
+                        sum = a + b
+                    }
+
+                    pub bump: () Void {
+                        a += 1
+                        sum = a + b
+                    }
+
+                    pub total: () Int32 {
+                        sum
+                    }
+                }
+
+                main: () Void {
+                    p: Pair { 1, 2 }
+                    xs: List<Pair> { @listOf(p) }
+                    p.bump()
+                    println(xs.get(0).total())
+
+                    m: Map<Str, Pair> { Map<Str, Pair> { } }
+                    m.put("k", p)
+                    p.bump()
+                    println(m.get("k").unwrap().total())
+
+                    mm: Maybe<Pair> { p }
+                    p.bump()
+                    println(mm.unwrap().total())
+
+                    r: Result<Pair, Str> { Result.success(p) }
+                    p.bump()
+                    println(r.unwrap().total())
+
+                    t: T2<Pair, Int32> { p, 9 }
+                    p.bump()
+                    println(t.first.total())
+
+                    z: Pair { 5, 6 }
+                    println(p == z)
+                }
+                """,
+                "test:min.containers.js"
+            )
+            val file = File.createTempFile("kira-min-js-containers", ".js")
+            try {
+                KiraJSCodeGenerator(result.compilationUnit).generate(file.path)
+                val text = file.readText()
+                // The prelude keeps its copy and equality helpers; only the user layer is minified.
+                assertTrue(text.contains("function kira_value_copy"), text)
+                assertTrue(text.contains("function kira_value_equals"), text)
+                val marker = "// __KIRA_JS_PRELUDE_END__"
+                val user = text.substring(text.indexOf(marker) + marker.length)
+                assertFalse(user.contains("// module"), user)
+                assertFalse(user.contains("\n  "), user)
+                val ran = TestCompileSupport.runJS(text, n)
+                assertEquals(0, ran.exitCode, ran.stderr)
+                assertEquals("3\n4\n5\n6\n7\n0\n", ran.stdout, ran.stderr)
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    @Test
     fun generateHonorsMinifyOff() {
         val result = compile(
                 """
