@@ -14,7 +14,7 @@ their `c-golden` and `js-golden` corpora.
 | `if` as a value, statement branches | REFUSED | OK | REFUSED | OK |
 | `if` as a value, single-expression arms | ERROR (use `?:`) | ERROR | ERROR | ERROR |
 | lambda literal `() Int32 { 2 }` | REFUSED | OK | REFUSED | OK |
-| struct declaration `P: Struct` | OK (non-generic) | OK | OK | OK |
+| struct declaration `P: Struct` | OK (generic monomorphized) | OK | OK | OK |
 | member assignment `p.x = 3` | OK | OK | OK | OK |
 | `this` | OK | OK | OK | OK |
 | char literal `'a'` | OK | OK | OK | OK |
@@ -33,10 +33,11 @@ their `c-golden` and `js-golden` corpora.
 
 - C refuses a lambda literal, a `try` used as a value, a conformance test (`x == T`), a
   const type argument, a call-site `mut` argument, the `@_set`/`@_map` builders, and a
-  `with` used as a value. A C `struct` is supported when it is non-generic, implements no
-  trait, and holds only scalar or `Str` fields (a class- or container-typed field would be
-  a value copy sharing its storage); a generic struct is refused. A C `Range` stores 64-bit
-  integer ends, so a floating-point range value is refused rather than truncated.
+  `with` used as a value. A C `struct` is supported when it implements no trait and holds
+  only scalar or `Str` fields (a class- or container-typed field would be a value copy
+  sharing its storage); a generic struct is monomorphized at each use, and every
+  specialization is held to the same field rule. A C `Range` stores 64-bit integer ends, so
+  a floating-point range value is refused rather than truncated.
 - The JS backend now lowers the same syntax slice as C: a ternary value, `this`, a char
   literal, a member store, a static assert, interpolation, named construction, `initially`,
   a statement `with`, a stored range and an omitted default argument. It still refuses a

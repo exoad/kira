@@ -34,6 +34,43 @@ class CodegenGenericTest {
     }
 
     @Test
+    fun genericStructMonomorphizesFieldsMethodsAndInitially() {
+        val output = emit(
+            """
+            pub Boxed<T>: Struct {
+                pub value: T
+                pub seen: Int32 { 0 }
+
+                initially {
+                    seen += 1
+                }
+
+                pub get: () T { value }
+            }
+
+            main: () Void {
+                b: Boxed<Int32> { Boxed<Int32> { 4 } }
+                println(b.get())
+                println(b.seen)
+                println(b.value)
+                s: Boxed<Str> { Boxed<Str> { "ada" } }
+                println(s.value)
+            }
+            """
+        )
+        assertTrue(output.contains("typedef struct Boxed_Int32 Boxed_Int32;"), output)
+        assertTrue(output.contains("typedef struct Boxed_Str Boxed_Str;"), output)
+        assertTrue(output.contains("struct Boxed_Int32"), output)
+        assertTrue(output.contains("Int32 value;"), output)
+        assertTrue(output.contains("Str value;"), output)
+        assertTrue(output.contains("Int32 Boxed_Int32_get(Boxed_Int32* this)"), output)
+        assertTrue(output.contains("self.seen += 1;"), output)
+        assertTrue(output.contains("Boxed_Int32_new(4, 0)"), output)
+        assertTrue(output.contains("print(\"%d\\n\", b.value);"), output)
+        assertTrue(output.contains("print(\"%s\\n\", s.value);"), output)
+    }
+
+    @Test
     fun nestedGenericsLowerToNestedLiteralsAndAccessors() {
         val output = emit(
             """

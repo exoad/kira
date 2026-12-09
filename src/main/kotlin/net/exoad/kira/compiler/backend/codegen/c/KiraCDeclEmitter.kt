@@ -319,12 +319,10 @@ internal fun KiraCCodeGenerator.emitClassDecl(classDecl: ClassDecl) {
         }
     }
 
-internal fun KiraCCodeGenerator.emitStructDecl(structDecl: StructDecl) {
+internal fun KiraCCodeGenerator.emitStructDecl(structDecl: StructDecl, specializedName: String? = null) {
         val base = baseTypeNameOf(structDecl.name)
         if (isMagicDecl(structDecl) || base == "Range") return
-        if (structDecl.name.children.isNotEmpty()) {
-            throw UnsupportedConstruct(structDecl, "a generic struct declaration", targetName)
-        }
+        if (structDecl.name.children.isNotEmpty() && specializedName == null) return
         if (structDecl.traits.isNotEmpty()) {
             throw UnsupportedConstruct(structDecl, "a struct implementing a trait", targetName)
         }
@@ -339,7 +337,7 @@ internal fun KiraCCodeGenerator.emitStructDecl(structDecl: StructDecl) {
                 )
             }
         }
-        val className = typeNameOf(structDecl.name)
+        val className = specializedName ?: typeNameOf(structDecl.name)
         structNames.add(className)
         structFields[className] = fields.map { it.name.value to typeNameOf(it.type) }
         structDefaults[className] = fields.map { it.value }

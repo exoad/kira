@@ -7,10 +7,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * The C refusals that remain after the value-struct and Range work. Every one of them is a
- * deliberate boundary: a generic or trait-carrying struct has no single C layout, a field that
- * owns storage cannot be copied by value, and a float range would be truncated by the Int64
- * runtime. Catching these here keeps a future lowering from dropping the program silently.
+ * The C refusals that remain after the value-struct, generic-struct and Range work. Every one
+ * of them is a deliberate boundary: a specialization that reaches a field owning storage cannot
+ * be copied by value, a struct carrying a trait has no single C layout, and a float range would
+ * be truncated by the Int64 runtime. Catching these here keeps a future lowering from dropping
+ * the program silently.
  */
 class CRefusalTest {
     private fun refused(program: String, expected: String) {
@@ -22,10 +23,10 @@ class CRefusalTest {
     }
 
     @Test
-    fun aGenericStructHasNoSingleCLayout() {
+    fun aGenericStructSpecializedToAnOwningFieldIsRefused() {
         refused(
-            "Box<T>: Struct {\n    pub value: T\n}\n",
-            "a generic struct declaration",
+            "Box<T>: Struct {\n    pub items: List<T>\n}\nf: () Void {\n    b: Box<Int32> { Box<Int32> { List<Int32> { } } }\n}\n",
+            "a struct field of type 'List'",
         )
     }
 

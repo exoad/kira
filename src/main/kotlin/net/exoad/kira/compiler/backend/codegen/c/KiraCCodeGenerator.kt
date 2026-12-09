@@ -163,10 +163,14 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      * Specialized forms are emitted on demand from call/init sites.
      */
     internal val genericClassTemplates = mutableMapOf<String, ClassDecl>()
+    /** Generic value-struct templates keyed by base name (`Boxed` for `struct Boxed<T>`). */
+    internal val genericStructTemplates = mutableMapOf<String, StructDecl>()
     /** Generic free-function templates keyed by function name (`id` for `fx id<T>`). */
     internal val genericFunctionTemplates = mutableMapOf<String, FunctionDecl>()
     /** Requested class specializations: mangled name -> (template, type-arg names). */
     internal val classSpecializations = linkedMapOf<String, Pair<ClassDecl, List<String>>>()
+    /** Requested value-struct specializations: mangled name -> (template, type-arg names). */
+    internal val structSpecializations = linkedMapOf<String, Pair<StructDecl, List<String>>>()
     /** Requested function specializations: mangled name -> (template, type-arg names). */
     internal val functionSpecializations = linkedMapOf<String, Pair<FunctionDecl, List<String>>>()
     /**
@@ -725,9 +729,9 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         if (type.children.isEmpty()) {
             return resolvedBase
         }
-        // Only monomorphize user generic classes we hold a template for.
+        // Only monomorphize user generic types we hold a template for.
         // Prelude/magic generics (Arr, Map, ...) keep the erased base name.
-        if (!genericClassTemplates.containsKey(resolvedBase)) {
+        if (!genericClassTemplates.containsKey(resolvedBase) && !genericStructTemplates.containsKey(resolvedBase)) {
             return resolvedBase
         }
         val args = type.children.map { resolveKiraTypeName(it) }
@@ -740,6 +744,11 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                 genericClassTemplates[baseTypeNameOf(decl.name)] = decl
             }
         }
+        eachStructDecl { decl ->
+            if (decl.name.children.isNotEmpty()) {
+                genericStructTemplates[baseTypeNameOf(decl.name)] = decl
+            }
+        }
         eachFunctionDecl { decl ->
             if (isGenericFunction(decl)) {
                 genericFunctionTemplates[functionLikeName(decl.name)] = decl
@@ -750,6 +759,14 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     internal fun requestClassSpecialization(type: Type) {
         val base = baseTypeNameOf(type)
         if (type.children.isEmpty()) return
+        val structTemplate = genericStructTemplates[base]
+        if (structTemplate != null) {
+            val structArgs = type.children.map { resolveKiraTypeName(it) }
+            val structMangled = specializedName(base, structArgs)
+            structSpecializations.putIfAbsent(structMangled, structTemplate to structArgs)
+            type.children.forEach { requestClassSpecialization(it) }
+            return
+        }
         val template = genericClassTemplates[base] ?: return
         val args = type.children.map { resolveKiraTypeName(it) }
         val mangled = specializedName(base, args)
@@ -891,6 +908,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
             }
         }
         classSpecializations.keys.forEach { names.add(it) }
+        structSpecializations.keys.forEach { names.add(it) }
         structNames.forEach { names.add(it) }
         // Opaque foreign types: incomplete struct + pointer typedef handled in emitOpaqueTypedefs
         if (names.isEmpty() && opaqueTypes.isEmpty()) return
@@ -914,7 +932,18 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                 visitClassDecl(it)
             }
         }
-        eachStructDecl { emitStructDecl(it) }
+        eachStructDecl { if (it.name.children.isEmpty()) emitStructDecl(it) }
+        structSpecializations.entries.toList().forEach { (mangled, pair) ->
+            emitSpecializedStruct(mangled, pair.first, pair.second)
+        }
+    }
+
+    internal fun emitSpecializedStruct(mangled: String, template: StructDecl, args: List<String>) {
+        val paramNames = template.name.children.map { baseTypeNameOf(it) }
+        val prev = typeSubst
+        typeSubst = paramNames.zip(args).toMap()
+        emitStructDecl(template, mangled)
+        typeSubst = prev
     }
 
     /** Collect non-generic, non-magic value structs before any code is emitted. */
@@ -1324,6 +1353,41 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                 )
                 val params = buildString {
                     append(classMangled)
+                    append("* this")
+                    method.def.parameters.forEach { param ->
+                        append(", ")
+                        append(mapTypeName(resolveKiraTypeName(param.typeSpecifier)))
+                        append(" ")
+                        append(param.name.value)
+                    }
+                }
+                out.add("${mapTypeName(returnTypeName)} $mangled($params);")
+            }
+            typeSubst = prev
+        }
+        // Specialized generic struct methods
+        structSpecializations.forEach { (structMangled, pair) ->
+            val (template, args) = pair
+            val paramNames = template.name.children.map { baseTypeNameOf(it) }
+            val subst = paramNames.zip(args).toMap()
+            val prev = typeSubst
+            typeSubst = subst
+            template.members.filterIsInstance<VariableDecl>().forEach { field ->
+                fieldTypes[field.name.value] = resolveKiraTypeName(field.type)
+            }
+            template.members.filterIsInstance<FunctionDecl>().forEach { method ->
+                if (method.isStub()) return@forEach
+                val methodName = functionLikeName(method.name)
+                val returnTypeName = resolveKiraTypeName(method.def.returnTypeSpecifier)
+                val mangled = registerMethod(
+                    structMangled,
+                    methodName,
+                    returnTypeName,
+                    method.def.parameters.map { resolveKiraTypeName(it.typeSpecifier) },
+                    method.def.parameters.map { it.name.value },
+                )
+                val params = buildString {
+                    append(structMangled)
                     append("* this")
                     method.def.parameters.forEach { param ->
                         append(", ")
@@ -1966,8 +2030,10 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         methodsBySimpleName.clear()
         fieldTypes.clear()
         genericClassTemplates.clear()
+        genericStructTemplates.clear()
         genericFunctionTemplates.clear()
         classSpecializations.clear()
+        structSpecializations.clear()
         functionSpecializations.clear()
         typeSubst = emptyMap()
         indentLevel = 0
@@ -2048,6 +2114,12 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
             ?: structDefaults[typeName] ?: structDefaults[baseName].orEmpty()
     }
 
+    /** The declared type of [fieldName] on [ownerType], or null when the owner or field is unknown. */
+    internal fun fieldTypeOf(ownerType: String?, fieldName: String): String? {
+        if (ownerType == null) return null
+        return classFieldsFor(ownerType).firstOrNull { it.first == fieldName }?.second
+    }
+
     internal override fun receiverTypeOf(expr: Expr): String? {
         return when (expr) {
             is InterpolatedStringLiteral -> "Str"
@@ -2058,9 +2130,13 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                 knownValueTypes[expr.value] ?: fieldTypes[expr.value]
             }
             is MemberAccessExpr -> {
-                // nested.field: look up field type if known
+                // nested.field: the receiver's type owns the field, so a generic
+                // struct's specialization picks the right field type even when
+                // another specialization uses the same field name.
                 val memberName = (expr.member as? Identifier)?.value
-                memberName?.let { fieldTypes[it] } ?: knownValueTypes[memberName]
+                memberName?.let { fieldTypeOf(receiverTypeOf(expr.origin), it) }
+                    ?: memberName?.let { fieldTypes[it] }
+                    ?: knownValueTypes[memberName]
             }
             is FunctionCallExpr -> {
                 val nameExpr = expr.name
@@ -2079,7 +2155,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                 }
             }
             is StringLiteral -> "Str"
-            is ThisExpr -> magicSelfType
+            is ThisExpr -> magicSelfType ?: currentMethodClass
             is ObjectInitExpr -> typeNameOf(expr.typeName)
             // `xs[i]` has the container's declared element type.
             is ArrayIndexExpr -> receiverTypeArgs(expr.originExpr).firstOrNull()
@@ -2304,7 +2380,8 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
             }
             is MemberAccessExpr -> {
                 val memberName = (expr.member as? Identifier)?.value
-                formatForTypeName(memberName?.let { fieldTypes[it] } ?: knownValueTypes[memberName])
+                val fieldType = memberName?.let { fieldTypeOf(receiverTypeOf(expr.origin), it) }
+                formatForTypeName(fieldType ?: memberName?.let { fieldTypes[it] } ?: knownValueTypes[memberName])
             }
             is Identifier -> {
                 when (expr.value) {

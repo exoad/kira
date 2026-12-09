@@ -7,7 +7,9 @@ Status:
 - Phase 1: complete. Generic free calls now resolve their monomorphized return type in print
   formats and interpolation, and generic calls are discovered inside interpolation holes.
 - Phase 2: complete. The C and JS `generics` goldens pass.
-- Phase 3: not started.
+- Phase 3: complete. C generic value structs monomorphize fields, methods, defaults and
+  `initially`; member reads use the receiver's specialization so two instantiations can use
+  the same field name at different types.
 
 Goal: make the generic lowering already present on C and JS trustworthy end to end, then extend
 generic value structs to C. Python generics and traits are a separate, larger project and stay
@@ -19,7 +21,7 @@ out of scope here.
   cannot see a generic call's specialized return type. A test pins the wrong output.
 - C and JS have no run-level golden for generic classes or free functions, so the working paths
   are proven only by emitter shape tests.
-- C refuses generic structs even though generic classes already specialize. That is the next
+- C refused generic structs even though generic classes already specialize. That was the next
   feature after the existing paths are covered.
 - JS already supports generic structs with `initially`; C++ support landed in `fbbaf87f` and
   `78b76eb6`. JS has no golden for that combination.
@@ -73,17 +75,19 @@ Exit criteria:
 
 ## Phase 3: C generic structs
 
-C currently refuses a generic struct in `KiraCDeclEmitter.struct`, while generic classes use
-`genericClassTemplates`, `classSpecializations`, and `specializedName`. Reuse that machinery
-rather than adding a second scheme.
+Before this phase, C refused a generic struct in `KiraCDeclEmitter.struct`, while generic classes
+used `genericClassTemplates`, `classSpecializations`, and `specializedName`. The implementation
+reuses that machinery rather than adding a second scheme.
 
 Work:
 
 - Collect generic struct templates alongside generic classes.
 - Specialize on use sites, including nested type arguments.
 - Substitute fields and methods under the active type substitution.
-- Emit the value struct body, constructor, and `initially` through the existing struct paths.
-- Keep a generic struct literal type only when its arguments make its fields literal.
+- Emit the value struct body, constructor, defaults and `initially` through the existing struct
+  paths.
+- Resolve a member read through the receiver's specialization, so two instantiations can share
+  a field name at different field types.
 - Refuse a specialization that reaches an unsupported field type, as the non-generic path does.
 
 Tests:

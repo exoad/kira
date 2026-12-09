@@ -1,0 +1,50 @@
+// A generic value struct specializes its fields, methods and initially block.
+
+pub Boxed<T>: Struct {
+    pub value: T
+    pub seen: Int32 { 0 }
+
+    initially {
+        seen += 1
+    }
+
+    pub get: () T {
+        value
+    }
+
+    pub add: (by: Int32) Void {
+        value += by
+    }
+}
+
+pub makeBox: (n: Int32) Boxed<Int32> {
+    b: Boxed<Int32> { Boxed<Int32> { n } }
+    b
+}
+
+pub bump: (b: Boxed<Int32>) Int32 {
+    c: Boxed<Int32> { b }
+    c.add(1)
+    c.get()
+}
+
+main: () Void {
+    b: Boxed<Int32> { Boxed<Int32> { 4 } }
+    println(b.get())
+    println(b.seen)
+    println(b.value)
+    c: Boxed<Int32> { b }
+    println(c.get())
+    println(c.seen)
+    c.add(1)
+    println(c.get())
+    println(b.get())
+    m: Boxed<Int32> { makeBox(7) }
+    println(m.get())
+    println(m.seen)
+    s: Boxed<Str> { Boxed<Str> { "ada" } }
+    println(s.get())
+    println(s.value)
+    println(bump(b))
+    println(b.get())
+}
