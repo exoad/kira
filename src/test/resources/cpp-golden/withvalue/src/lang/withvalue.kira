@@ -15,6 +15,16 @@ pub Seeded: Struct {
     }
 }
 
+// A generic struct keeps its template and still runs its initializer on every construction.
+pub Boxed<T>: Struct {
+    pub value: T
+    pub seen: Int32 { 0 }
+
+    initially {
+        seen += 1
+    }
+}
+
 // A struct field whose default constructs another struct with `initially`.
 pub Holder: Struct {
     pub s: Seeded { Seeded { 4 } }
@@ -71,4 +81,14 @@ pub makeSeed: (n: Int32) Seeded {
 
 pub makeHolder: () Holder {
     Holder { }
+}
+
+pub makeBox: (n: Int32) Boxed<Int32> {
+    Boxed<Int32> { n }
+}
+
+pub touchBox: (b: Boxed<Int32>) Boxed<Int32> {
+    b with {
+        value += 1
+    }
 }

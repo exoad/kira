@@ -6,6 +6,8 @@ namespace withvalue
 {
   struct Pt;
   struct Seeded;
+  template<typename T>
+  struct Boxed;
   struct Holder;
   class Cfg;
   class Child;
@@ -25,6 +27,16 @@ namespace withvalue
   };
 
   inline const Seeded EMPTY = Seeded::_k_built(Seeded{});
+
+  template<typename T>
+  struct Boxed
+  {
+      T value{};
+      std::int32_t seen = 0;
+
+      void _k_initially();
+      [[nodiscard]] static Boxed _k_built(Boxed _k_self) { _k_self._k_initially(); return _k_self; }
+  };
 
   struct Holder
   {
@@ -62,5 +74,13 @@ namespace withvalue
   [[nodiscard]] Seeded seed(const Seeded& s);
   [[nodiscard]] Seeded makeSeed(std::int32_t n);
   [[nodiscard]] Holder makeHolder();
+  [[nodiscard]] Boxed<std::int32_t> makeBox(std::int32_t n);
+  [[nodiscard]] Boxed<std::int32_t> touchBox(const Boxed<std::int32_t>& b);
+
+  template<typename T>
+  void Boxed<T>::_k_initially()
+  {
+      seen += 1;
+  }
 }
 #include "kira/macro_pop.hxx"

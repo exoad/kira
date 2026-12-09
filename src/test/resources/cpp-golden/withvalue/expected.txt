@@ -15,5 +15,8 @@ withvalue - with on a value type copies it
   ok    the struct copy re-ran initially after the block
   ok    an empty struct construction ran initially
   ok    a struct field default ran the nested initially
+  ok    a generic struct construction ran initially
+  ok    the generic struct receiver is unchanged
+  ok    the generic struct copy re-ran initially
 
-15 checks, 0 failed
+18 checks, 0 failed

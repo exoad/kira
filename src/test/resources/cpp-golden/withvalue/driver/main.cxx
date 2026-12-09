@@ -58,6 +58,12 @@ int main()
     check(withvalue::EMPTY.n == 1, "an empty struct construction ran initially");
     check(withvalue::makeHolder().s.n == 5, "a struct field default ran the nested initially");
 
+    const auto box = withvalue::makeBox(4);
+    check(box.value == 4 && box.seen == 1, "a generic struct construction ran initially");
+    const auto boxCopy = withvalue::touchBox(box);
+    check(box.value == 4 && box.seen == 1, "the generic struct receiver is unchanged");
+    check(boxCopy.value == 5 && boxCopy.seen == 2, "the generic struct copy re-ran initially");
+
     std::printf("\n%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

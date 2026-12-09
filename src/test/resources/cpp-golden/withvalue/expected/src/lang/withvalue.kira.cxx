@@ -80,5 +80,20 @@ namespace withvalue
   {
       return Holder{};
   }
+
+  Boxed<std::int32_t> makeBox(std::int32_t n)
+  {
+      return Boxed<std::int32_t>::_k_built(Boxed<std::int32_t>{.value = n});
+  }
+
+  Boxed<std::int32_t> touchBox(const Boxed<std::int32_t>& b)
+  {
+      Boxed<std::int32_t> w0_ = b;
+      {
+          w0_.value += 1;
+      }
+      w0_._k_initially();
+      return w0_;
+  }
 }
 #include "kira/macro_pop.hxx"
