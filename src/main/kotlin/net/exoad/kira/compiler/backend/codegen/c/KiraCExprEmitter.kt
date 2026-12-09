@@ -124,15 +124,7 @@ internal fun KiraCCodeGenerator.emitFunctionCallExpr(functionCallExpr: FunctionC
         if (!declaredHere) {
             includeForIntrinsic(rawName)
         }
-        val functionName = when {
-            isExternFunction(rawName) -> externCName(rawName)
-            functionCallExpr.typeArguments.isNotEmpty() -> {
-                val typeArgNames = functionCallExpr.typeArguments.map { resolveKiraTypeName(it) }
-                specializedName(if (declaredHere) rawName else mapIntrinsicName(rawName), typeArgNames)
-            }
-            declaredHere -> userFunctionCName(rawName)
-            else -> mapIntrinsicName(rawName)
-        }
+        val functionName = functionCName(functionCallExpr)
         val args = boundArguments(
             functionCallExpr,
             rawName,

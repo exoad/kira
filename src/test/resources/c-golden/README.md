@@ -13,4 +13,4 @@ failure. Directories starting with `_` are ignored.
 
 The corpus is the C target's end-to-end proof: every case also pins a form the C emitter lowers
 (interpolation, named construction, `initially`, statement `with`, ranges, default arguments,
-and non-generic value structs).
+non-generic value structs, and monomorphized generic classes and free functions).

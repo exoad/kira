@@ -875,6 +875,9 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                 walkExprs(node.type, visit)
             }
             is BuilderExpr -> node.elements.forEach { walkExprs(it, visit) }
+            is InterpolatedStringLiteral -> node.parts.forEach { part ->
+                if (part is InterpolationPart.Hole) walkExprs(part.expr, visit)
+            }
             is Type -> node.children.forEach { walkExprs(it, visit) }
             else -> {}
         }
@@ -1373,6 +1376,23 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     internal fun typeNameOf(type: Type): String {
         // Prefer specialized / substituted names so Box<Int32> and bare T lower correctly.
         return resolveKiraTypeName(type)
+    }
+
+    /**
+     * The C symbol a free call names, including the monomorphized name of a
+     * generic function (`id<Int64>` -> `id_Int64`). Print formats and
+     * interpolation read the return type through this name, so a generic call
+     * is not mistaken for an untyped one.
+     */
+    internal fun functionCName(call: FunctionCallExpr): String {
+        val rawName = functionLikeName(call.name)
+        if (isExternFunction(rawName)) return externCName(rawName)
+        val declaredHere = functionScopes.resolves(callerModuleUri, rawName)
+        if (call.typeArguments.isNotEmpty()) {
+            val typeArgNames = call.typeArguments.map { resolveKiraTypeName(it) }
+            return specializedName(if (declaredHere) rawName else mapIntrinsicName(rawName), typeArgNames)
+        }
+        return if (declaredHere) userFunctionCName(rawName) else mapIntrinsicName(rawName)
     }
 
     internal fun mapIntrinsicName(rawName: String): String {
@@ -2054,7 +2074,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                         ?: methodName?.let { resolveMethodMangled(it, innerType) }
                             ?.let { methodReturnTypes[it] }
                 } else {
-                    val name = functionLikeName(nameExpr)
+                    val name = functionCName(expr)
                     knownValueTypes[name] ?: methodReturnTypes[name]
                 }
             }
@@ -2278,7 +2298,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
                         formatForTypeName(mangled?.let { methodReturnTypes[it] })
                     }
                 } else {
-                    val ret = knownValueTypes[functionLikeName(expr.name)]
+                    val ret = knownValueTypes[functionCName(expr)]
                     formatForTypeName(ret)
                 }
             }

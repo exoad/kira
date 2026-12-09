@@ -1,0 +1,45 @@
+// Generic classes, functions and value structs, instantiated at several types.
+
+pub Box<T>: Any {
+    pub value: T
+
+    pub get: () T {
+        value
+    }
+}
+
+pub id<T>: (value: T) T {
+    value
+}
+
+pub Boxed<T>: Struct {
+    pub value: T
+    pub seen: Int32 { 0 }
+
+    initially {
+        seen += 1
+    }
+}
+
+main: () Void {
+    n: Box<Int32> { Box<Int32> { 4 } }
+    println("${n.get()}")
+    s: Box<Str> { Box<Str> { "ada" } }
+    println("${s.get()}")
+    println(id<Int32>(7))
+    println(id<Int64>(8))
+    println(id<Str>("lovelace"))
+
+    b: Boxed<Int32> { Boxed<Int32> { 4 } }
+    c: Boxed<Int32> { b }
+    c.value = 5
+    println("${b.value} ${b.seen}")
+    println("${c.value} ${c.seen}")
+    d: Boxed<Str> { Boxed<Str> { "x" } }
+    println("${d.value} ${d.seen}")
+    e: Boxed<Int32> { Boxed<Int32> { 0 } }
+    e with {
+        value = 9
+    }
+    println("${e.value} ${e.seen}")
+}

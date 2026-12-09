@@ -56,6 +56,9 @@ their `c-golden` and `js-golden` corpora.
   only.
 - `try` as a value lowers only on py.
 - Traits do not lower on py.
+- py refuses generic classes, generic functions, and generic structs: the declaration emitter
+  refuses a generic class or function, and a type parameter is not a type the py target can hold
+  in a field. The struct row above covers only a non-generic struct.
 - A `with` builder needs every field declared `Mutable`, or the rule error follows.
 - The C golden corpus (`src/test/resources/c-golden`) and the JS one (`js-golden`) run the
   emitted program on the host C compiler and Node; a host without either skips them loudly,

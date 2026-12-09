@@ -1,0 +1,23 @@
+// Generic classes and functions, instantiated at several types.
+
+pub Box<T>: Any {
+    pub value: T
+
+    pub get: () T {
+        value
+    }
+}
+
+pub id<T>: (value: T) T {
+    value
+}
+
+main: () Void {
+    n: Box<Int32> { Box<Int32> { 4 } }
+    println("${n.get()}")
+    s: Box<Str> { Box<Str> { "ada" } }
+    println("${s.get()}")
+    println(id<Int32>(7))
+    println(id<Int64>(8))
+    println(id<Str>("lovelace"))
+}

@@ -52,11 +52,10 @@ class CodegenGenericTest {
     }
 
     @Test
-    fun genericCallReturnTypeNotThreadedIntoPrintFormat() {
-        // Pinned gap: monomorphization itself is correct (id_Str returns Str),
-        // but the print-format heuristic at a generic call site cannot see the
-        // return type and falls back to %d. Int32 works by luck; Int64 should
-        // widen to %lld and Str needs %s. A fix flips this test.
+    fun genericCallReturnTypeSelectsThePrintFormat() {
+        // A generic call names its monomorphized function, so the print-format
+        // heuristic must read that name's return type. Otherwise Int64 prints
+        // through %d and Str through %d, which is a miscompile, not a fallback.
         val output = emit(
             """
             id<T>: (value: T) T {
@@ -67,12 +66,44 @@ class CodegenGenericTest {
                 trace(id<Int32>(7))
                 trace(id<Int64>(7))
                 trace(id<Str>("ada"))
+                trace(id<Float64>(1.5))
+                trace(id<Bool>(true))
             }
             """
         )
         assertTrue(output.contains("Str id_Str(Str value)"), output)
-        assertTrue(output.contains("print(\"%d\\n\", id_Int64(7));"), output)
-        assertTrue(output.contains("print(\"%d\\n\", id_Str(\"ada\"));"), output)
-        assertFalse(output.contains("id_Str(\"ada\")") && output.contains("print(\"%s\\n\", id_Str"), output)
+        assertTrue(output.contains("print(\"%d\\n\", id_Int32(7));"), output)
+        assertTrue(output.contains("print(\"%lld\\n\", (long long)(id_Int64(7)));"), output)
+        assertTrue(output.contains("print(\"%s\\n\", id_Str(\"ada\"));"), output)
+        assertTrue(output.contains("print(\"%g\\n\", id_Float64(1.5));"), output)
+        assertTrue(output.contains("print(\"%d\\n\", id_Bool(true));"), output)
+    }
+
+    @Test
+    fun genericCallsUseTheirSpecializedReturnTypeInInterpolation() {
+        // Interpolation picks its kira_str_from helper from the same return
+        // type. A generic method's template return type and a generic free
+        // function's own must both resolve to the instantiation's type.
+        val output = emit(
+            """
+            pub Box<T>: Any {
+                pub value: T
+                pub get: () T { value }
+            }
+
+            id<T>: (value: T) T {
+                value
+            }
+
+            main: () Void {
+                b: Box<Int32> { Box<Int32> { 4 } }
+                println("${'$'}{b.get()} ${'$'}{id<Int32>(7)} ${'$'}{id<Int64>(8)} ${'$'}{id<Str>("ada")}")
+            }
+            """
+        )
+        assertTrue(output.contains("kira_str_fromInt((Int64)(Box_Int32_get(b)))"), output)
+        assertTrue(output.contains("kira_str_fromInt((Int64)(id_Int32(7)))"), output)
+        assertTrue(output.contains("kira_str_fromInt((Int64)(id_Int64(8)))"), output)
+        assertTrue(output.contains("id_Str(\"ada\")"), output)
     }
 }

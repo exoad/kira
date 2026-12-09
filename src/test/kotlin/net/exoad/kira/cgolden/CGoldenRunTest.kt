@@ -34,6 +34,7 @@ class CGoldenRunTest {
             assertTrue("basics" in names, "no basics case under $root")
             assertTrue("objects" in names, "no objects case under $root")
             assertTrue("structs" in names, "no structs case under $root")
+            assertTrue("generics" in names, "no generics case under $root")
             assertTrue("ranges" in names, "no ranges case under $root")
         }
         return nodes
