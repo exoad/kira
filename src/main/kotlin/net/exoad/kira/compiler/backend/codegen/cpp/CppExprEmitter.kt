@@ -541,7 +541,7 @@ class CppLowering private constructor(val ctx: CppEmitContextImpl) {
                 sink.lines += stmts.block(ctx, e.body)
             }
             if (info.reinit) {
-                sink.lines += "$name->_k_initially();"
+                sink.lines += if (info.cls.isStruct) "$name._k_initially();" else "$name->_k_initially();"
             }
             return CppEx(name, CppPrec.PRIMARY)
         }
@@ -1489,7 +1489,9 @@ class CppLowering private constructor(val ctx: CppEmitContextImpl) {
             val inits = ri.fields.filterIsInstance<FieldInit.Given>().map { f ->
                 ".${ctx.names.escape(f.field.name)} = ${wrap(texts[byField[f.field]!!], CppPrec.ASSIGN)}"
             }
-            CppEx("$typeText{${inits.joinToString(", ")}}", CppPrec.POSTFIX)
+            val built = "$typeText{${inits.joinToString(", ")}}"
+            // A struct's initially runs after its fields are set; a static member keeps it an aggregate.
+            CppEx(if (cls.isStruct && cls.foreign == null && cls.initially != null) "$typeText::_k_built($built)" else built, CppPrec.POSTFIX)
         }
     }
 

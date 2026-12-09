@@ -24,6 +24,14 @@ class CppWithTest {
             pub x: Int32
             pub y: Int32
         }
+
+        pub Seeded: Struct {
+            pub n: Int32
+
+            initially {
+                n += 1
+            }
+        }
     """
 
     private fun module(body: String) = Module("w:w1", "$types\n${body.trimIndent()}")
@@ -132,6 +140,12 @@ class CppWithTest {
                     x = 7
                 }
             }
+
+            pub seeded: (s: Seeded) Seeded {
+                s with {
+                    n += 10
+                }
+            }
             """,
         )
         val text = CppExprTestSupport.emit("with-value", listOf(m)).text(m)
@@ -139,6 +153,8 @@ class CppWithTest {
         assertTrue(text.contains("Pt w0_ = p;") && text.contains("w0_.x = 5;"), text)
         // A class clones its fields without `initially`, and the copy is what the block edits.
         assertTrue(text.contains("const auto w0_ = s->_k_clone();") && text.contains("w0_->x = 7;"), text)
+        // A struct copy re-runs its initializer after the block.
+        assertTrue(text.contains("Seeded w0_ = s;") && text.contains("w0_.n += 10;") && text.contains("w0_._k_initially();"), text)
     }
 
     @Test

@@ -5,6 +5,8 @@
 namespace withvalue
 {
   struct Pt;
+  struct Seeded;
+  struct Holder;
   class Cfg;
   class Child;
 
@@ -12,6 +14,21 @@ namespace withvalue
   {
       std::int32_t x{};
       std::int32_t y{};
+  };
+
+  struct Seeded
+  {
+      std::int32_t n = 0;
+
+      void _k_initially();
+      [[nodiscard]] static Seeded _k_built(Seeded _k_self) { _k_self._k_initially(); return _k_self; }
+  };
+
+  inline const Seeded EMPTY = Seeded::_k_built(Seeded{});
+
+  struct Holder
+  {
+      Seeded s = Seeded::_k_built(Seeded{.n = 4});
   };
 
   class Cfg
@@ -42,5 +59,8 @@ namespace withvalue
   [[nodiscard]] Pt shift(const Pt& p);
   [[nodiscard]] kira::Rc<Cfg> bump(const kira::Rc<Cfg>& c, std::int32_t by);
   [[nodiscard]] kira::Rc<Child> bumpChild(const kira::Rc<Child>& c, std::int32_t by);
+  [[nodiscard]] Seeded seed(const Seeded& s);
+  [[nodiscard]] Seeded makeSeed(std::int32_t n);
+  [[nodiscard]] Holder makeHolder();
 }
 #include "kira/macro_pop.hxx"

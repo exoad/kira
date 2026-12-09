@@ -1263,7 +1263,7 @@ internal class ClassLowering(private val ctx: CppEmitContextImpl, private val fa
                         refuseSkipped(e, init, f.field, types[i])
                         refused = true
                     }
-                    valueInitialized(ctx.spell(types[i], if (f.field.isMut) Pos.MUT_VALUE else Pos.FIELD, e))
+                    valueInitialized(types[i], ctx.spell(types[i], if (f.field.isMut) Pos.MUT_VALUE else Pos.FIELD, e))
                 }
             }
         }
@@ -1358,9 +1358,14 @@ internal class ClassLowering(private val ctx: CppEmitContextImpl, private val fa
     /**
      * A value-initialized [type] as an argument (D38): `T{}`, or for a pointer spelling
      * `static_cast<const std::int32_t*>(nullptr)`, since `const std::int32_t*{}` and
-     * `Handle*{}` are no expression (a functional cast takes one simple type name).
+     * `Handle*{}` are no expression (a functional cast takes one simple type name). A struct
+     * with `initially` goes through its generated `_k_built`, as every other construction does.
      */
-    private fun valueInitialized(type: String): String = if (type.endsWith("*")) "static_cast<$type>(nullptr)" else "$type{}"
+    private fun valueInitialized(type: KType, text: String): String {
+        val empty = if (text.endsWith("*")) "static_cast<$text>(nullptr)" else "$text{}"
+        val sym = (type as? KType.Nominal)?.sym as? ClassSymbol
+        return if (sym != null && sym.isStruct && sym.foreign == null && sym.initially != null) "$text::_k_built($empty)" else empty
+    }
 
     /** [text], the C++ of [e], as `T{text}` when [e] is an integer literal and [prim] narrower than `int`. */
     private fun typedLiteral(e: Expr, text: String, prim: Prim?): String {

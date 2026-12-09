@@ -10,5 +10,10 @@ withvalue - with on a value type copies it
   ok    a subclass construction ran both initializers
   ok    the subclass receiver is unchanged
   ok    the copy re-ran the base and the subclass initializers
+  ok    a struct construction ran initially
+  ok    the struct receiver is unchanged
+  ok    the struct copy re-ran initially after the block
+  ok    an empty struct construction ran initially
+  ok    a struct field default ran the nested initially
 
-10 checks, 0 failed
+15 checks, 0 failed

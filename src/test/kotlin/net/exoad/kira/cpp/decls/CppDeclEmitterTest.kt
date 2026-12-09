@@ -279,6 +279,34 @@ class CppDeclEmitterTest {
     }
 
     @Test
+    fun aStructsInitiallyStaysAnAggregateAndRunsThroughItsBuilder() {
+        val (emitted, _) = DeclTestSupport.emitWith(
+            DeclTestSupport.module(
+                "test:main",
+                """
+                pub Pt: Struct {
+                    pub x: Int32 { 0 }
+                    initially { x += 1 }
+                }
+                pub EMPTY: Pt { }
+                pub make: (n: Int32) Pt { Pt { n } }
+                """,
+            ),
+            uri = "test:main",
+        )
+        val errors = emitted.diagnostics.filter { it.isError }
+        assertTrue(errors.isEmpty(), errors.joinToString("\n") { it.render() })
+        val h = CppWriter.normalize(emitted.header)
+        val s = CppWriter.normalize(emitted.source ?: fail("the initializer definition needs a source"))
+        // No constructor, so designated initializers keep working.
+        assertContains(h, "  struct Pt\n  {\n      std::int32_t x = 0;\n\n      void _k_initially();\n      [[nodiscard]] static Pt _k_built(Pt _k_self) { _k_self._k_initially(); return _k_self; }\n  };")
+        assertTrue(!h.contains("Pt(std::int32_t"), h)
+        assertContains(h, "  inline const Pt EMPTY = Pt::_k_built(Pt{});")
+        assertContains(s, "  void Pt::_k_initially()\n  {\n      x += 1;\n  }")
+        assertContains(s, "return Pt::_k_built(Pt{.x = n});")
+    }
+
+    @Test
     fun aStructCycleIsAnError() {
         val (emitted, _) = DeclTestSupport.emitWith(
             DeclTestSupport.module("test:main", "pub A: Struct { pub b: Maybe<B> { null } }\npub B: Struct { pub a: Maybe<A> { null } }"),

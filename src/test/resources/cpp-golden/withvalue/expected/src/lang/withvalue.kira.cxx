@@ -3,6 +3,11 @@
 #include "kira/macro_push.hxx"
 namespace withvalue
 {
+  void Seeded::_k_initially()
+  {
+      n += 1;
+  }
+
   Cfg::Cfg(std::int32_t n_, std::int32_t seen_)
       : n(n_), seen(seen_)
   {
@@ -54,6 +59,26 @@ namespace withvalue
       }
       w0_->_k_initially();
       return w0_;
+  }
+
+  Seeded seed(const Seeded& s)
+  {
+      Seeded w0_ = s;
+      {
+          w0_.n += 10;
+      }
+      w0_._k_initially();
+      return w0_;
+  }
+
+  Seeded makeSeed(std::int32_t n)
+  {
+      return Seeded::_k_built(Seeded{.n = n});
+  }
+
+  Holder makeHolder()
+  {
+      return Holder{};
   }
 }
 #include "kira/macro_pop.hxx"

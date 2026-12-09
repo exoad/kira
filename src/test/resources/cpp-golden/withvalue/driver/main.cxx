@@ -50,6 +50,14 @@ int main()
     check(childCopy != child && child->n == 1 && child->seen == 10 && child->extra == 2, "the subclass receiver is unchanged");
     check(childCopy->n == 3 && childCopy->seen == 30 && childCopy->extra == 4, "the copy re-ran the base and the subclass initializers");
 
+    const auto seeded = withvalue::makeSeed(1);
+    check(seeded.n == 2, "a struct construction ran initially");
+    const auto reseeded = withvalue::seed(seeded);
+    check(seeded.n == 2, "the struct receiver is unchanged");
+    check(reseeded.n == 13, "the struct copy re-ran initially after the block");
+    check(withvalue::EMPTY.n == 1, "an empty struct construction ran initially");
+    check(withvalue::makeHolder().s.n == 5, "a struct field default ran the nested initially");
+
     std::printf("\n%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

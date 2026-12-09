@@ -7,6 +7,21 @@ pub Pt: Struct {
     pub y: Int32
 }
 
+pub Seeded: Struct {
+    pub n: Int32 { 0 }
+
+    initially {
+        n += 1
+    }
+}
+
+// A struct field whose default constructs another struct with `initially`.
+pub Holder: Struct {
+    pub s: Seeded { Seeded { 4 } }
+}
+
+pub EMPTY: Seeded { }
+
 pub Cfg: Any {
     pub n: Int32
     pub seen: Int32
@@ -42,4 +57,18 @@ pub bumpChild: (c: Child, by: Int32) Child {
     c with {
         n += by
     }
+}
+
+pub seed: (s: Seeded) Seeded {
+    s with {
+        n += 10
+    }
+}
+
+pub makeSeed: (n: Int32) Seeded {
+    Seeded { n }
+}
+
+pub makeHolder: () Holder {
+    Holder { }
 }

@@ -544,6 +544,12 @@ class CppDeclEmitter(private val ctx: CppEmitContextImpl, private val usage: Cpp
                 }
                 out += positionOf(fn.decl) to render { definition(this, fn, p, owner = s) }
             }
+            val initially = s.initially?.takeIf { s.foreign == null } ?: return@forEach
+            val p = placement.type(s)
+            if (p.def != home || (exported != null && placement.isExported(s) != exported)) {
+                return@forEach
+            }
+            out += positionOf(s.decl) to render { ctx.inScopeOf(s) { structInitiallyDefinition(this, s, p, initially) } }
         }
         // A struct is asked too: the classes part defines the trait default bodies it inherits
         // (CppClassesPart.structInherited), which its own methods above never list.
@@ -646,7 +652,7 @@ class CppDeclEmitter(private val ctx: CppEmitContextImpl, private val usage: Cpp
                     sym.name == "View" || sym.name == "MutView" || sym.name == "Unsafe" -> true
                     else -> false
                 }
-                sym.isStruct -> sym.fields.all { isLiteralType(it.type) }
+                sym.isStruct -> sym.initially == null && sym.fields.all { isLiteralType(it.type) }
                 else -> false
             }
             else -> false
@@ -657,10 +663,7 @@ class CppDeclEmitter(private val ctx: CppEmitContextImpl, private val usage: Cpp
     // ---- structs -------------------------------------------------------------------------------
 
     private fun struct(w: CppWriter, s: ClassSymbol) {
-        val decl = s.decl as? StructDecl
-        if (decl?.initially != null) {
-            ctx.unsupported(decl, "the initially block of struct '${s.name}' (a struct is an aggregate, D30)")
-        }
+        val initially = (s.decl as? StructDecl)?.initially?.takeIf { s.foreign == null }
         val equality = usage.needsEquality(s)
         if (equality) {
             CppUsage.fieldWithoutEquality(s)?.let { f ->
@@ -680,6 +683,11 @@ class CppDeclEmitter(private val ctx: CppEmitContextImpl, private val usage: Cpp
                 val methods = s.methods.filter { !ctx.isMagic(it) }
                 // The trait default bodies the struct inherits are its own members (static dispatch, design 5.5).
                 val inherited = parts.classes.structInherited(ctx, s)
+                if (initially != null) {
+                    blank()
+                    line("void _k_initially();")
+                    line("[[nodiscard]] static ${ctx.names.escape(s.name)} _k_built(${ctx.names.escape(s.name)} _k_self) { _k_self._k_initially(); return _k_self; }")
+                }
                 if (methods.isNotEmpty() || inherited.isNotEmpty() || equality) {
                     blank()
                 }
@@ -818,6 +826,20 @@ class CppDeclEmitter(private val ctx: CppEmitContextImpl, private val usage: Cpp
         ctx.iramBody = null
     }
 
+    /**
+     * `void Pt::_k_initially()`: a struct's `initially` block, the body `_k_built` calls
+     * after every construction. A struct stays an aggregate (a member function does not
+     * disqualify one, and a constructor would), so its designated initializers still work.
+     */
+    private fun structInitiallyDefinition(w: CppWriter, s: ClassSymbol, p: Placement, initially: List<Statement>) {
+        s.decl?.let { node -> ctx.lineDirective(node)?.let { w.line(it) } }
+        parts.generics.templateHead(ctx, s.typeParams)?.let { w.line(it) }
+        val inline = if (p.def != Home.SOURCE && s.typeParams.isEmpty()) "inline " else ""
+        w.block("${inline}void ${ownerQualifier(s)}_k_initially()") {
+            ctx.body(null, initially, this)
+        }
+    }
+
     /** `Pair<T>::` for an out-of-line member of a generic struct, `Point::` otherwise. */
     private fun ownerQualifier(s: ClassSymbol): String {
         val name = ctx.names.escape(s.name)
@@ -876,7 +898,8 @@ class CppDeclEmitter(private val ctx: CppEmitContextImpl, private val usage: Cpp
                     return "std::make_shared<${ctx.speller.bareClass(t)}>()"
                 }
                 val spelled = if (model.typeOf(e.typeName) != null) ctx.spell(e.typeName, Pos.VALUE) else ctx.spell(type, Pos.VALUE)
-                return "$spelled{}"
+                val built = "$spelled{}"
+                return if (sym != null && sym.isStruct && sym.foreign == null && sym.initially != null) "$spelled::_k_built($built)" else built
             }
             else -> {}
         }
