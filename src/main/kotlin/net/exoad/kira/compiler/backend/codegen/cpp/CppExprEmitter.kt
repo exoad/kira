@@ -515,18 +515,36 @@ class CppLowering private constructor(val ctx: CppEmitContextImpl) {
     }
 
     /**
-     * `receiver with { ... }` on a Mutable class: the receiver into a temporary, then the block, each written before the
-     * statement the `with` is in (the typer placed it where that keeps Kira's order); the value is the temporary, the receiver itself,
-     * edited in place. A value type's `with` builds a copy, which only the py target lowers.
+     * `receiver with { ... }`: the receiver into a temporary, then the block, each written before the statement the `with`
+     * is in (the typer placed it where that keeps Kira's order); the value is the temporary. A Mutable receiver is the
+     * temporary itself, edited in place. Any other value is copied: a struct copies its fields with C++'s copy
+     * initialization, a class clones itself without running `initially`, and the copy's `initially` runs after the
+     * block when the typer asks for it.
      */
     private fun withValue(e: WithExpr): CppEx {
         val info = model.withs[e] ?: return internal(e, "a `with` the typer did not resolve")
         val sink = state.withLines ?: return unsupported(e, "a `with` outside a statement")
         sink.names[e]?.let { return CppEx(it, CppPrec.PRIMARY) }
-        if (info.copy) {
-            return unsupported(e, "a `with` on ${typeOf(e).display()}, a value type (C++ lowers the `with` of a Mutable class, which edits it in place; the py target builds the copy)")
-        }
         val stmts = ctx.parts.stmts as? CppStmtEmitter ?: return internal(e, "a `with` without W2.3's statement part")
+        if (info.copy) {
+            val receiver = emit(e.receiver, CppPrec.POSTFIX)
+            val name = state.fresh("w")
+            val unused = if (e.body.isEmpty() && !info.reinit) "[[maybe_unused]] " else ""
+            sink.lines += if (info.cls.isStruct) {
+                "$unused${ctx.spell(typeOf(e), Pos.VALUE, e)} $name = $receiver;"
+            } else {
+                "$unused" + "const auto $name = $receiver->_k_clone();"
+            }
+            state.bind(info.temp, name)
+            sink.names[e] = name
+            if (e.body.isNotEmpty()) {
+                sink.lines += stmts.block(ctx, e.body)
+            }
+            if (info.reinit) {
+                sink.lines += "$name->_k_initially();"
+            }
+            return CppEx(name, CppPrec.PRIMARY)
+        }
         if (info.direct != null) {
             // A local or a parameter the block never rebinds: the block's lines use it by its own name.
             val own = emit(e.receiver, CppPrec.POSTFIX)

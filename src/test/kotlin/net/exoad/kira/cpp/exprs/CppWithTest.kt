@@ -4,7 +4,7 @@ import net.exoad.kira.cpp.exprs.CppExprTestSupport.Module
 import org.junit.jupiter.api.Test
 import kotlin.test.assertTrue
 
-/** `with` on the C++ target: a Mutable class's block is lines before its statement, a value type's is refused. */
+/** `with` on the C++ target: a Mutable class's block edits the receiver in place, and a value type's copies it. */
 class CppWithTest {
     private val types = """
         pub Tally: Mutable<Any> {
@@ -16,6 +16,11 @@ class CppWithTest {
         }
 
         pub Pt: Struct {
+            pub x: Int32
+            pub y: Int32
+        }
+
+        pub Shifted: Any {
             pub x: Int32
             pub y: Int32
         }
@@ -113,7 +118,7 @@ class CppWithTest {
     }
 
     @Test
-    fun aWithOnAValueTypeIsRefusedWithWhyAndWhereItIsLowered() {
+    fun aWithOnAValueTypeCopiesItAndLeavesTheReceiverAlone() {
         val m = module(
             """
             pub shifted: (p: Pt) Pt {
@@ -121,10 +126,19 @@ class CppWithTest {
                     x = 5
                 }
             }
+
+            pub moved: (s: Shifted) Shifted {
+                s with {
+                    x = 7
+                }
+            }
             """,
         )
-        val result = CppExprTestSupport.emitRefused("with-value", listOf(m))
-        assertTrue(result.diagnostics.any { it.isError && it.render().contains("a value type") && it.render().contains("py target") }, result.diagnostics.joinToString("\n") { it.render() })
+        val text = CppExprTestSupport.emit("with-value", listOf(m)).text(m)
+        // A struct is a C++ value: copy initialization, then the block edits the copy.
+        assertTrue(text.contains("Pt w0_ = p;") && text.contains("w0_.x = 5;"), text)
+        // A class clones its fields without `initially`, and the copy is what the block edits.
+        assertTrue(text.contains("const auto w0_ = s->_k_clone();") && text.contains("w0_->x = 7;"), text)
     }
 
     @Test

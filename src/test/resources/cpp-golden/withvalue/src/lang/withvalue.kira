@@ -1,0 +1,45 @@
+// `with` on a value type copies it: the block edits the copy, never the receiver. A struct
+// copies its fields; a class clones itself without running `initially`, then re-runs it after
+// the block (the typer's `reinit`). The original value stays as it was.
+
+pub Pt: Struct {
+    pub x: Int32
+    pub y: Int32
+}
+
+pub Cfg: Any {
+    pub n: Int32
+    pub seen: Int32
+
+    initially {
+        seen = n * 10
+    }
+}
+
+// A subclass: its copy re-runs the base's initializer first, then its own.
+pub Child: Cfg {
+    pub extra: Int32
+
+    initially {
+        extra = n + 1
+    }
+}
+
+pub shift: (p: Pt) Pt {
+    p with {
+        x += 10
+        y = 4
+    }
+}
+
+pub bump: (c: Cfg, by: Int32) Cfg {
+    c with {
+        n += by
+    }
+}
+
+pub bumpChild: (c: Child, by: Int32) Child {
+    c with {
+        n += by
+    }
+}

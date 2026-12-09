@@ -19,7 +19,7 @@ their `c-golden` and `js-golden` corpora.
 | `this` | OK | OK | OK | OK |
 | char literal `'a'` | OK | OK | OK | OK |
 | interpolated string `"${n}"` | OK | OK | OK | OK |
-| `with` builder | OK (statement) | REFUSED | OK (statement) | OK |
+| `with` builder | OK (statement) | OK | OK (statement) | OK |
 | named construction `P { x = 7 }` | OK | OK | OK | OK |
 | `initially` block | OK | OK | OK | OK |
 | range value `r: Range<Int32> { 2..5 }` | OK | OK | OK | OK |
@@ -50,8 +50,10 @@ their `c-golden` and `js-golden` corpora.
   field compares by identity as C++'s shared_ptr and py's objects do, and an `Arr`, a
   `List` and a tuple compare by value too. JS also accepts a struct-typed field that C
   refuses.
-- `with` lowers on py, on C and JS in statement position, and at module level on cpp. A
-  `with` inside a function is refused by cpp.
+- `with` lowers on py and on cpp. On cpp a Mutable receiver is edited in place; any other
+  receiver is copied, a struct by C++ copy initialization and a class by a generated clone
+  that skips `initially` until the block has run. C and JS lower `with` in statement position
+  only.
 - `try` as a value lowers only on py.
 - Traits do not lower on py.
 - A `with` builder needs every field declared `Mutable`, or the rule error follows.

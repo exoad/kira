@@ -230,20 +230,43 @@ internal class ClassLowering(private val ctx: CppEmitContextImpl, private val fa
         val name = name(c)
         ctx.parts.generics.templateHead(ctx, c.typeParams)?.let { w.line(it) }
         val public = mutableListOf<String>()
+        val protected = mutableListOf<String>()
         val private = mutableListOf<String>()
         public += constructorDeclaration(c)
-        public += "$name(const $name&) = delete;"
+        // A `with` copy clones the object's fields without running `initially`; a class outside
+        // that chain keeps identity, and copying it is deleted.
+        if (copiesInto(c)) {
+            protected += "$name(const $name&) = default;"
+        } else {
+            public += "$name(const $name&) = delete;"
+        }
         public += "$name& operator=(const $name&) = delete;"
         destructorDeclaration(c)?.let { public += it }
+        if (c in model.withCopied) {
+            public += "[[nodiscard]] kira::Rc<$name> _k_clone() const { return kira::Rc<$name>(new $name(*this)); }"
+        }
+        if (c.initially != null && copiesInto(c)) {
+            public += "void _k_initially();"
+        }
         c.methods.filter { isLowered(it) }.forEach { fn -> (if (isPublic(fn)) public else private) += prototype(fn) }
         facts.forwarders(c).forEach { public += forwarderPrototype(it) }
         c.fields.forEach { f -> if (f.isPub) public += field(f) else private += field(f) }
         w.line("class $name${if (c.isSubclassed) "" else " final"}${bases(c)}")
         w.line("{")
         section(w, "public:", public)
+        section(w, "protected:", protected)
         section(w, "private:", private)
         w.line("};")
     }
+
+    /**
+     * Whether a `with` copies [c] or a subclass of it. Its copy constructor is then protected
+     * (the clone calls it, and a subclass's defaulted copy calls its base's), and its
+     * `initially` can run again after a copy's block.
+     */
+    private fun copiesInto(c: ClassSymbol): Boolean = model.withCopied.any { copied -> copied === c || (copied !== c && chainOf(copied).any { it.cls === c }) }
+
+    private fun chainOf(c: ClassSymbol): List<CppClassFacts.Link> = facts.chain(c)
 
     private fun section(w: CppWriter, label: String, lines: List<String>) {
         if (lines.isEmpty()) {
@@ -802,6 +825,7 @@ internal class ClassLowering(private val ctx: CppEmitContextImpl, private val fa
             } else {
                 if (!split || !inline) {
                     constructorDefinition(sym, inline)?.let { blocks += it }
+                    initializerDefinition(sym, inline)?.let { blocks += it }
                 }
                 sym.methods.filter { wanted(it) }.forEach { fn -> blocks += { methodDefinition(this, sym, fn, inline) } }
             }
@@ -858,6 +882,31 @@ internal class ClassLowering(private val ctx: CppEmitContextImpl, private val fa
             } else {
                 line(head)
                 block("$MEMBER_INDENT: ${inits.joinToString(", ")}", body = body)
+            }
+        }
+    }
+
+    /**
+     * `void C::_k_initially()`: the copy's `initially` runs again after its block edits. A
+     * superclass's initializer runs first, as its constructor body did, so a copied value sees
+     * the same order. Absent when no copy of this class (or a subclass) needs it.
+     */
+    private fun initializerDefinition(c: ClassSymbol, inline: Boolean): (CppWriter.() -> Unit)? {
+        val initially = c.initially ?: return null
+        if (!copiesInto(c)) {
+            return null
+        }
+        return {
+            c.decl?.let { node -> ctx.lineDirective(node)?.let { line(it) } }
+            ctx.parts.generics.templateHead(ctx, c.typeParams)?.let { line(it) }
+            val head = "${inlineSpecifier(c, inline, template = false)}void ${qualifier(c)}_k_initially()"
+            block(head) {
+                val sup = c.superclass
+                val base = sup?.sym as? ClassSymbol
+                if (base != null && facts.chain(base).any { it.cls.initially != null }) {
+                    line("${ctx.speller.bareClass(sup)}::_k_initially();")
+                }
+                ctx.body(null, initially, this)
             }
         }
     }

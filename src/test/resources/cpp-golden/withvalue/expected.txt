@@ -1,0 +1,14 @@
+withvalue - with on a value type copies it
+
+  ok    the struct receiver is unchanged
+  ok    the block edited the struct copy
+  ok    a class construction ran initially
+  ok    a class with copy is a new object
+  ok    the class receiver is unchanged
+  ok    the block edited the class copy
+  ok    initially ran again on the copy after the block
+  ok    a subclass construction ran both initializers
+  ok    the subclass receiver is unchanged
+  ok    the copy re-ran the base and the subclass initializers
+
+10 checks, 0 failed
