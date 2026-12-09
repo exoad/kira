@@ -294,13 +294,15 @@ class WithBuilderTest {
     }
 
     @Test
-    fun theFoldedConstantCompilesOnCppAndAnyOtherWithIsRefusedThere() {
+    fun theFoldedConstantCompilesOnCppAndAnOrdinaryWithCopiesThere() {
         val src = DeclTestSupport.module("app:main", "$types\n\nBENCH_TRIM: Trim { 1500, 1541 } with {\n    escMinUs = 1620\n}")
         val out = DeclTestSupport.emit(src).source("app:main") ?: ""
         assertTrue(out.contains("BENCH_TRIM = std::make_shared<Trim>(std::int64_t{1500}, std::int64_t{1620})"), out)
         val fn = DeclTestSupport.module("app:main", "$types\n\nmain: () Void {\n    p: P { 1, 2 }\n    q: P { p with {\n        x = 3\n    } }\n}")
         val emitted = DeclTestSupport.emit(fn)
-        assertTrue(emitted.diagnostics("app:main").any { it.code == "cpp.unsupported" && it.message.contains("`with`") }, emitted.render(emitted.diagnostics("app:main")))
+        assertTrue(emitted.diagnostics("app:main").none { it.code == "cpp.unsupported" }, emitted.render(emitted.diagnostics("app:main")))
+        val source = emitted.source("app:main") ?: ""
+        assertTrue(source.contains("P w0_ = p;") && source.contains("w0_.x = 3;"), source)
     }
 
     // ---- py ----------------------------------------------------------------------------------
