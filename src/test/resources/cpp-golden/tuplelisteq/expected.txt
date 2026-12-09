@@ -1,0 +1,8 @@
+tuplelisteq - List.contains compares generated tuples by value
+
+  ok    contains finds an equal T8 with the same nested struct
+  ok    contains misses a T8 with a different nested struct
+  ok    contains finds an equal T11
+  ok    contains misses a T11 with a different scalar
+
+4 checks, 0 failed

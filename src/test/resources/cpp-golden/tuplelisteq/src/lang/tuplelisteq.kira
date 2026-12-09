@@ -1,0 +1,51 @@
+// List.contains compares generated tuples by value. Each T8 and T11 here holds nested T2, T3
+// and Pair elements, and a changed nested struct field must make contains miss.
+
+pub Point: Struct {
+    pub x: Int32
+    pub y: Int32
+}
+
+pub eight: (n: Int32, y: Int32) T8<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32, Int32> {
+    T8<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32, Int32> {
+        T2<Int32, Int32> { 1, 2 },
+        Pair<Point, Str> { Point { 3, y }, "x" },
+        n, 4, 5, 6, 7, 8
+    }
+}
+
+pub eleven: (n: Int32, y: Int32) T11<Pair<Int32, Str>, T3<Point, Int32, Char>, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+    T11<Pair<Int32, Str>, T3<Point, Int32, Char>, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32> {
+        Pair<Int32, Str> { 1, "x" },
+        T3<Point, Int32, Char> { Point { 3, y }, 5, 'k' },
+        n, 4, 5, 6, 7, 8, 9, 10, 11
+    }
+}
+
+pub eightContains: () Bool {
+    xs: List<T8<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32, Int32>> {
+        @listOf(eight(3, 4), eight(4, 4))
+    }
+    xs.contains(eight(3, 4))
+}
+
+pub eightContainsDiff: () Bool {
+    xs: List<T8<T2<Int32, Int32>, Pair<Point, Str>, Int32, Int32, Int32, Int32, Int32, Int32>> {
+        @listOf(eight(3, 4))
+    }
+    xs.contains(eight(3, 5))
+}
+
+pub elevenContains: () Bool {
+    xs: List<T11<Pair<Int32, Str>, T3<Point, Int32, Char>, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32>> {
+        @listOf(eleven(3, 4), eleven(4, 4))
+    }
+    xs.contains(eleven(3, 4))
+}
+
+pub elevenContainsDiff: () Bool {
+    xs: List<T11<Pair<Int32, Str>, T3<Point, Int32, Char>, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32>> {
+        @listOf(eleven(3, 4))
+    }
+    xs.contains(eleven(9, 4))
+}
