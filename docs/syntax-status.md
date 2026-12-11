@@ -4,14 +4,14 @@ Measured 2026-12-07 with probe programs compiled on each target (`kira --target 
 OK means it compiled. REFUSED means the backend stopped with an unsupported-construct
 diagnostic. ERROR means a type or rule error, which is the intended result for that program.
 The C and JS rows for a ternary value, `this`, a char literal, a member store, a static
-assert, interpolation, named construction, `initially`, a statement `with`, a stored range
-and an omitted default argument are from the two backends' later work on those forms and
-their `c-golden` and `js-golden` corpora.
+assert, interpolation, named construction, `initially`, a statement `with`, a stored range,
+an omitted default argument and an `if` value with statement branches are from the two
+backends' later work on those forms and their `c-golden` and `js-golden` corpora.
 
 | construct | c | cpp | js | py |
 |---|---|---|---|---|
 | ternary `c ? a : b` as a value | OK | OK | OK | OK |
-| `if` as a value, statement branches | REFUSED | OK | REFUSED | OK |
+| `if` as a value, statement branches | REFUSED | OK | OK | OK |
 | `if` as a value, single-expression arms | ERROR (use `?:`) | ERROR | ERROR | ERROR |
 | lambda literal `() Int32 { 2 }` | REFUSED | OK | REFUSED | OK |
 | struct declaration `P: Struct` | OK (generic monomorphized) | OK | OK | OK |
@@ -40,10 +40,12 @@ their `c-golden` and `js-golden` corpora.
   a floating-point range value is refused rather than truncated.
 - The JS backend now lowers the same syntax slice as C: a ternary value, `this`, a char
   literal, a member store, a static assert, interpolation, named construction, `initially`,
-  a statement `with`, a stored range and an omitted default argument. It still refuses a
-  lambda literal, a `try` used as a value, a conformance test, a const type argument, a
-  call-site `mut` argument, the `@_set`/`@_map` builders, a `with` used as a value, and an
-  `if` value with statement branches. A JS value struct lowers to a class with a generated
+  a statement `with`, a stored range, an omitted default argument and an `if` value with
+  statement branches. The last lowers as an arrow IIFE, the C++ backend's shape: each branch
+  runs its statements and returns its value, and a `return`, `break` or `continue` the IIFE
+  would swallow is refused. It still refuses a lambda literal, a `try` used as a value, a
+  conformance test, a const type argument, a call-site `mut` argument, the `@_set`/`@_map`
+  builders and a `with` used as a value. A JS value struct lowers to a class with a generated
   copy method; declarations, assignments, call arguments and returns copy the value, a
   nested struct field is copied recursively, and storing a struct in a container, a
   `Maybe`, a `Result` or a tuple copies it and reading it out copies it again, matching

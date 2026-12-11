@@ -1,0 +1,36 @@
+// An if-value whose branches hold statements: an arrow IIFE on JS, a throw branch
+// propagating, and an else-if chain nesting one.
+
+pick: (ok: Bool, n: Int32) Int32 {
+    if ok {
+        trace("taking ${n}")
+        n * 2
+    } else {
+        0
+    }
+}
+
+grade: (n: Int32) Str {
+    if n > 80 { "high" } else if n > 50 {
+        trace("mid")
+        "mid"
+    } else {
+        "low"
+    }
+}
+
+guarded: (ok: Bool) Int32 {
+    if ok { 1 } else { throw "not ok" }
+}
+
+main: () Void {
+    println(pick(true, 7))
+    println(grade(90))
+    println(grade(60))
+    println(grade(10))
+    try {
+        println(guarded(false))
+    } on e: Str {
+        println("caught ${e}")
+    }
+}

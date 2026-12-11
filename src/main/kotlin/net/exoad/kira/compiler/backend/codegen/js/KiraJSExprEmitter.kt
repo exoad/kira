@@ -315,19 +315,162 @@ internal fun KiraJSCodeGenerator.emitCharLiteral(charLiteral: CharLiteral) {
     }
 
 internal fun KiraJSCodeGenerator.emitIfExpr(ifExpr: IfExpr) {
-        val thenValue = ifExpr.thenBranch.singleOrNull()?.expr
-        val elseValue = ifExpr.elseBranch.singleOrNull()?.expr
-        if (thenValue == null || elseValue == null) {
-            throw UnsupportedConstruct(ifExpr, "an if-expression with statement branches", targetName)
+        if (isTernaryShaped(ifExpr)) {
+            buffer.append("(")
+            ifExpr.condition.accept(this)
+            buffer.append(" ? ")
+            ifExpr.thenBranch.single().expr.accept(this)
+            buffer.append(" : ")
+            ifExpr.elseBranch.single().expr.accept(this)
+            buffer.append(")")
+            return
         }
-        buffer.append("(")
-        ifExpr.condition.accept(this)
-        buffer.append(" ? ")
-        thenValue.accept(this)
-        buffer.append(" : ")
-        elseValue.accept(this)
-        buffer.append(")")
+        emitIfExprIife(ifExpr)
     }
+
+/**
+ * Whether every branch of [e] is one value expression, the shape `?:` reads as: both branches
+ * a single plain statement whose expression is a value, and an if-expression arm itself of
+ * this shape. This is the AST reading of the model's ifShape; the JS backend runs no typer,
+ * so the shape is read from the AST. An if-expression that is not one lowers as an arrow
+ * IIFE instead.
+ */
+private fun KiraJSCodeGenerator.isTernaryShaped(e: IfExpr): Boolean =
+    e.thenBranch.isNotEmpty() && e.elseBranch.isNotEmpty() &&
+        isValueArm(e.thenBranch) && isValueArm(e.elseBranch)
+
+/** One branch's shape: a single plain statement holding a value expression, and an
+ * if-expression arm itself ternary-shaped. A `throw` or a `try` arm is not one. */
+private fun KiraJSCodeGenerator.isValueArm(branch: List<Statement>): Boolean {
+    val last = branch.singleOrNull() ?: return false
+    val value = branchValueOf(last) ?: return false
+    return when (value) {
+        is ThrowExpr, is TryExpr -> false
+        is IfExpr -> isTernaryShaped(value)
+        else -> true
+    }
+}
+
+/**
+ * The expression a branch's last statement stands for as a value, or null when it is not one:
+ * not a plain statement, or one holding a declaration, an assignment, a statement `try` or
+ * nothing. The typer refuses those as a branch's value; read here without a model.
+ */
+private fun KiraJSCodeGenerator.branchValueOf(last: Statement): Expr? {
+    if (last.javaClass != Statement::class.java) return null
+    return when (val e = last.expr) {
+        is NoExpr, is Decl, is AssignmentExpr, is CompoundAssignmentExpr, is PlaceAssignmentExpr -> null
+        is TryExpr -> if (e.isValue) e else null
+        else -> e
+    }
+}
+
+/**
+ * An if-expression whose branches hold statements lowers as an arrow IIFE, the C++ backend's
+ * ifExprLambda shape: `(() => { if (c) { ...; return a; } else { ...; return b; } })()`. The
+ * arrow keeps `this`, and each branch runs its statements before returning its value.
+ */
+private fun KiraJSCodeGenerator.emitIfExprIife(e: IfExpr) {
+    escapingJumpIn(e)?.let { jump ->
+        // Inside the IIFE a return would leave the arrow, not the function, and a break or
+        // continue would have no loop: refused rather than lowered to something else.
+        throw UnsupportedConstruct(
+            jump,
+            "a ${jumpName(jump)} inside a branch of an if-expression that is not a ternary (its branches become a JavaScript arrow)",
+            targetName,
+        )
+    }
+    buffer.appendLine("(() => {")
+    indentLevel++
+    appendIndented("")
+    emitIifeIfChain(e)
+    indentLevel--
+    appendIndented("})()")
+}
+
+/**
+ * `if (c) { ... } else <tail>` of the IIFE, positioned: the caller has written the line's
+ * indent. An `else if` whose arm holds statements chains into this chain; any other else is
+ * a block whose last statement returns the nested if-expression.
+ */
+private fun KiraJSCodeGenerator.emitIifeIfChain(e: IfExpr) {
+    buffer.append("if (")
+    e.condition.accept(this)
+    buffer.appendLine(") {")
+    indentLevel++
+    emitIifeBranch(e.thenBranch, e)
+    indentLevel--
+    val nested = e.elseBranch.singleOrNull()
+        ?.takeIf { it.javaClass == Statement::class.java }
+        ?.expr as? IfExpr
+    if (nested != null && !isTernaryShaped(nested)) {
+        appendIndented("} else ")
+        emitIifeIfChain(nested)
+    } else {
+        appendIndentedLine("} else {")
+        indentLevel++
+        emitIifeBranch(e.elseBranch, e)
+        indentLevel--
+        appendIndentedLine("}")
+    }
+}
+
+/**
+ * A branch of the IIFE: its statements, then `return` of the value it ends in. A branch
+ * ending in a `throw`, or in a statement without a value, renders as written: `return throw`
+ * is not JavaScript, and an empty branch has no value to return.
+ */
+private fun KiraJSCodeGenerator.emitIifeBranch(branch: List<Statement>, e: IfExpr) {
+    val last = branch.lastOrNull()
+        ?: throw UnsupportedConstruct(e, "an if-expression with an empty branch", targetName)
+    branch.dropLast(1).forEach { it.accept(this) }
+    val value = branchValueOf(last)
+    if (value == null || value is ThrowExpr) {
+        last.accept(this)
+        return
+    }
+    appendIndented("return ")
+    value.accept(this)
+    buffer.appendLine(";")
+}
+
+/**
+ * A `return` anywhere in [e]'s branches, or a `break` or `continue` outside a loop the
+ * branches hold themselves: a jump out of the if-expression, not into a nested one, whose own
+ * IIFE holds its own jumps. A jump inside a lambda is the lambda's.
+ */
+private fun KiraJSCodeGenerator.escapingJumpIn(e: IfExpr): Statement? {
+    fun scan(statements: List<Statement>, inLoop: Boolean): Statement? {
+        for (s in statements) {
+            val found: Statement? = when (s) {
+                is ReturnStatement -> s
+                is BreakStatement, is ContinueStatement -> if (inLoop) null else s
+                is WhileIterationStatement -> scan(s.statements, true)
+                is InIterationStatement -> scan(s.body, true)
+                is IfSelectionStatement -> scan(s.thenStatements, inLoop)
+                    ?: s.elseBranches.firstNotNullOfOrNull { b ->
+                        when (b) {
+                            is ElseIfBranchStatement -> scan(b.statements, inLoop)
+                            is ElseBranchStatement -> scan(b.statements, inLoop)
+                        }
+                    }
+                else -> (s.expr as? TryExpr)?.let { scan(it.tryBlock, inLoop) ?: scan(it.handlerBlock, inLoop) }
+                    ?: (s.expr as? IfExpr)?.let { scan(it.thenBranch, inLoop) ?: scan(it.elseBranch, inLoop) }
+            }
+            if (found != null) {
+                return found
+            }
+        }
+        return null
+    }
+    return scan(e.thenBranch, false) ?: scan(e.elseBranch, false)
+}
+
+private fun KiraJSCodeGenerator.jumpName(s: Statement): String = when (s) {
+    is ReturnStatement -> "return"
+    is BreakStatement -> "break"
+    else -> "continue"
+}
 
 internal fun KiraJSCodeGenerator.emitPlaceAssignmentExpr(placeAssignmentExpr: PlaceAssignmentExpr) {
         val operator = placeAssignmentExpr.operator

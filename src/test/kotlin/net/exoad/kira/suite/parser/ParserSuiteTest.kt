@@ -1495,7 +1495,7 @@ class ParserSuiteTest {
     private val jsLowered =
         listOf(
             "c ? 1 : 2", "x > 0 ? 1 : 2", "p.x = 1", "this.x", "'a'", "@_static_assert",
-            "S: Struct", "n=\${n}", "initially", "P { x = 1 }", "g(1",
+            "S: Struct", "n=\${n}", "initially", "P { x = 1 }", "g(1", "if x > 0 {",
         )
 
     private fun refusedOnJS(program: String) = jsLowered.none { program.contains(it) }
