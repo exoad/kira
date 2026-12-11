@@ -11,6 +11,7 @@ import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.compiler.analysis.types.Builtins
 import net.exoad.kira.compiler.analysis.types.GeneratedTuples
 import net.exoad.kira.compiler.analysis.types.TypedProgram
+import net.exoad.kira.compiler.analysis.types.TypeDiagnostic
 import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.typer.TyperMode
 import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
@@ -162,6 +163,12 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     internal var captureSerial = 0
     /** The typer's result for this emit: lambda types and captures. Null until [buildTranslationUnit] runs it. */
     internal var typedProgram: TypedProgram? = null
+    /**
+     * The typer's findings for this emit, for the CLI to report (the ADR 0002 follow-up, decided
+     * in ADR 0003): the JS backend lowers a program that carries them, so they are rendered and
+     * the exit code stays 0, unlike py and cpp, which fail on an ERROR. Empty before an emit.
+     */
+    internal fun typerFindings(): List<TypeDiagnostic> = typedProgram?.diagnostics.orEmpty()
     /** A serial for a stored-range loop's temporary. */
     internal var rangeSerial = 0
     /** The declared return type of the function or method being emitted, for a value-struct copy. */
@@ -296,8 +303,9 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override fun buildTranslationUnit(): String {
         // A lambda lowers from the typer's capture list (design 5.6, D74), so the JS backend types
-        // the program here, the way the py and cpp backends do. Its diagnostics are not surfaced on
-        // JS yet; a lambda whose type the typer did not resolve is refused where it is written.
+        // the program here, the way the py and cpp backends do. Its diagnostics are reported by the
+        // CLI and never fail emit (ADR 0003); a lambda whose type the typer did not resolve is
+        // refused where it is written.
         typedProgram = KiraTyper.run(compilationUnit, TyperMode.STRICT, TyperOptions(withFold = true, target = "js", lowersWith = true))
 
         // Layer 1 is the stdlib runtime, then Layer 2 is the user program. The tuple classes a program

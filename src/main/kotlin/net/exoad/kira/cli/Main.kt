@@ -289,7 +289,23 @@ fun main(args: Array<String>) {
                 CompilerTarget.JS -> {
                     val out = outputPathIn(outDir, KiraJSCodeGenerator.DEFAULT_OUTPUT)
                     Diagnostics.Logging.info("Kira", "Emitting JS -> $out")
-                    KiraJSCodeGenerator(compilationUnit).generate(out)
+                    // The JS backend types every program it emits (ADR 0002) and lowers a program
+                    // that carries the typer's findings, so they are reported here and the exit
+                    // code stays 0 (ADR 0003), unlike py and cpp, which fail on an ERROR.
+                    val generator = KiraJSCodeGenerator(compilationUnit)
+                    generator.generate(out)
+                    val findings = generator.typerFindings()
+                    findings.forEach { d ->
+                        Diagnostics.Logging.warn("Kira", "\n-- Diagnostic Report: ${d.render()}")
+                    }
+                    if (findings.isNotEmpty()) {
+                        Diagnostics.Logging.info(
+                            "Kira",
+                            "** The JS typer reported ${findings.size} finding${
+                                EnglishUtils.getPluralSuffix(findings.size)
+                            }; the JS backend does not fail emit on them."
+                        )
+                    }
                     Diagnostics.Logging.info(
                         "Kira",
                         "Done. Run with: node $out"
