@@ -1,0 +1,19 @@
+lspfix.app.model as model
+lspfix.app.model.Point as Point
+
+helper: (p: Point) Int32 {
+    p.x
+}
+
+main: () Void {
+    p: Point { 3, 4 }
+    t: Int32 { helper(p) }
+    r: Int32 { p.x }
+    d: Float64 { p.dist() }
+    xs: Mutable<List<Int32>> { @listOf(1) }
+    size: Int32 { 0 }
+    xs with {
+        size()
+    }
+    trace(r)
+}

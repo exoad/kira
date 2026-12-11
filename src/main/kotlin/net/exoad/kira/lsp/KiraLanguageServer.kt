@@ -1,5 +1,7 @@
 package net.exoad.kira.lsp
 
+import net.exoad.kira.compiler.FrontendService
+import org.eclipse.lsp4j.CompletionOptions
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializeResult
 import org.eclipse.lsp4j.ServerCapabilities
@@ -10,6 +12,7 @@ import org.eclipse.lsp4j.services.LanguageClientAware
 import org.eclipse.lsp4j.services.LanguageServer
 import org.eclipse.lsp4j.services.TextDocumentService
 import org.eclipse.lsp4j.services.WorkspaceService
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
@@ -18,9 +21,9 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Baseline surface:
  *  - full document sync for `kira` / `*.kira`
- *  - publishDiagnostics from the shared frontend pipeline
- *
- * Hover / completion / go-to-def land later on the same FrontendService.
+ *  - publishDiagnostics from the shared frontend pipeline, validator and typer alike
+ *  - hover, go-to-definition, completion and a document outline over one cached typed
+ *    analysis per workspace, so no request compiles
  */
 class KiraLanguageServer : LanguageServer, LanguageClientAware {
     private val documents = ConcurrentHashMap<String, String>()
@@ -31,6 +34,14 @@ class KiraLanguageServer : LanguageServer, LanguageClientAware {
     var workspaceRoot: String? = null
         private set
 
+    /**
+     * One typed analysis per project root, replaced on every edit and read by every
+     * feature. The debounced diagnose computes it with [snapshotFor]'s `force`; the
+     * request handlers read the cache, computing one only when a request beats the
+     * first debounce.
+     */
+    private val snapshots = ConcurrentHashMap<Path, LspSnapshot>()
+
     fun clientOrNull(): LanguageClient? =
         if (this::client.isInitialized) client else null
 
@@ -38,10 +49,25 @@ class KiraLanguageServer : LanguageServer, LanguageClientAware {
 
     fun putDocument(uri: String, text: String) {
         documents[uri] = text
+        snapshots.clear()
     }
 
     fun removeDocument(uri: String) {
         documents.remove(uri)
+        snapshots.clear()
+    }
+
+    /**
+     * The workspace's typed analysis for [projectRoot]: the cached one when fresh, a new
+     * one otherwise. [force] re-analyzes (the debounced diagnose does; requests do not).
+     */
+    fun snapshotFor(projectRoot: Path, overlays: Map<String, String>, force: Boolean = false): LspSnapshot {
+        if (!force) snapshots[projectRoot]?.let { return it }
+        return synchronized(this) {
+            if (!force) snapshots[projectRoot]?.let { return@synchronized it }
+            LspAnalysis.analyze(FrontendService.compileProject(projectRoot, overlays))
+                .also { snapshots[projectRoot] = it }
+        }
     }
 
     override fun initialize(params: InitializeParams): CompletableFuture<InitializeResult> {
@@ -59,7 +85,12 @@ class KiraLanguageServer : LanguageServer, LanguageClientAware {
         }
         val capabilities = ServerCapabilities().apply {
             textDocumentSync = eitherSync(sync)
-            // Future: hoverProvider, completionProvider, definitionProvider
+            hoverProvider = org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(true)
+            definitionProvider = org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(true)
+            documentSymbolProvider = org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(true)
+            completionProvider = CompletionOptions().apply {
+                triggerCharacters = listOf(".")
+            }
         }
         return CompletableFuture.completedFuture(InitializeResult(capabilities))
     }

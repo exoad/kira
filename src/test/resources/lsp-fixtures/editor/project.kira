@@ -1,0 +1,6 @@
+PROJECT: Project { } with {
+    name = "lspfix"
+    srcDir = "src"
+    target = "cpp"
+    dependencies = @mapOf("kira_stdlib", "../../../../../kira")
+}

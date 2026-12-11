@@ -1,0 +1,8 @@
+pub Point: Any {
+    pub x: Int32
+    pub y: Int32
+
+    pub dist: () Float64 {
+        (x * x + y * y) as Float64
+    }
+}
