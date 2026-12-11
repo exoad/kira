@@ -5,15 +5,15 @@ OK means it compiled. REFUSED means the backend stopped with an unsupported-cons
 diagnostic. ERROR means a type or rule error, which is the intended result for that program.
 The C and JS rows for a ternary value, `this`, a char literal, a member store, a static
 assert, interpolation, named construction, `initially`, a statement `with`, a stored range,
-an omitted default argument and an `if` value with statement branches are from the two
-backends' later work on those forms and their `c-golden` and `js-golden` corpora.
+an omitted default argument, an `if` value with statement branches and a lambda literal
+are from the two backends' later work on those forms and their `c-golden` and `js-golden` corpora.
 
 | construct | c | cpp | js | py |
 |---|---|---|---|---|
 | ternary `c ? a : b` as a value | OK | OK | OK | OK |
 | `if` as a value, statement branches | REFUSED | OK | OK | OK |
 | `if` as a value, single-expression arms | ERROR (use `?:`) | ERROR | ERROR | ERROR |
-| lambda literal `() Int32 { 2 }` | REFUSED | OK | REFUSED | OK |
+| lambda literal `() Int32 { 2 }` | REFUSED | OK | OK | OK |
 | struct declaration `P: Struct` | OK (generic monomorphized) | OK | OK | OK |
 | member assignment `p.x = 3` | OK | OK | OK | OK |
 | `this` | OK | OK | OK | OK |
@@ -38,12 +38,17 @@ backends' later work on those forms and their `c-golden` and `js-golden` corpora
   sharing its storage); a generic struct is monomorphized at each use, and every
   specialization is held to the same field rule. A C `Range` stores 64-bit integer ends, so
   a floating-point range value is refused rather than truncated.
-- The JS backend now lowers the same syntax slice as C: a ternary value, `this`, a char
-  literal, a member store, a static assert, interpolation, named construction, `initially`,
-  a statement `with`, a stored range, an omitted default argument and an `if` value with
-  statement branches. The last lowers as an arrow IIFE, the C++ backend's shape: each branch
-  runs its statements and returns its value, and a `return`, `break` or `continue` the IIFE
-  would swallow is refused. It still refuses a lambda literal, a `try` used as a value, a
+- The JS backend now lowers the same modern syntax slice as cpp and py: a ternary value,
+  `this`, a char literal, a member store, a static assert, interpolation, named
+  construction, `initially`, a statement `with`, a stored range, an omitted default
+  argument, an `if` value with statement branches and a lambda literal, the last two of
+  which C still refuses. An `if` value lowers as an arrow IIFE, the C++
+  backend's shape: each branch runs its statements and returns its value, and a `return`,
+  `break` or `continue` the IIFE would swallow is refused. A lambda literal lowers from the
+  typed model's capture list: a capture-free one is a plain arrow, and a capturing one an
+  inline IIFE factory of its captures, the C++ backend's explicit capture list and py's D74
+  factory's shape, so each closure holds the copies taken at the capture of a struct or
+  array and shares a class's receiver. It still refuses a `try` used as a value, a
   conformance test, a const type argument, a call-site `mut` argument, the `@_set`/`@_map`
   builders and a `with` used as a value. A JS value struct lowers to a class with a generated
   copy method; declarations, assignments, call arguments and returns copy the value, a

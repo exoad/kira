@@ -10,6 +10,12 @@ import net.exoad.kira.compiler.backend.codegen.OutputMinifier
 import net.exoad.kira.compiler.backend.codegen.StdlibLayout
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.compiler.analysis.types.Builtins
+import net.exoad.kira.compiler.analysis.types.Capture
+import net.exoad.kira.compiler.analysis.types.ClassKind
+import net.exoad.kira.compiler.analysis.types.ClassSymbol
+import net.exoad.kira.compiler.analysis.types.KType
+import net.exoad.kira.compiler.analysis.types.LocalSymbol
+import net.exoad.kira.compiler.analysis.types.ParamSymbol
 import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.*
 import net.exoad.kira.compiler.frontend.parser.ast.elements.BinaryOp
@@ -124,10 +130,12 @@ internal fun KiraJSCodeGenerator.emitFunctionCallExpr(functionCallExpr: Function
             emitPrintCall(rawName, args)
             return
         }
-        // Bare method call inside a class body: `method(args)` -> `this.method(args)`.
+        // Bare method call inside a class body: `method(args)` -> `this.method(args)`, and inside
+        // a lambda that captured the receiver, a call on the copy it captured.
         val cls = currentMethodClass
         if (cls != null && methodsByClass[cls]?.contains(rawName) == true) {
-            buffer.append("this.")
+            buffer.append(capturedThisName())
+            buffer.append(".")
             buffer.append(rawName)
             buffer.append("(")
             args.forEachIndexed { i, arg ->
@@ -270,6 +278,12 @@ internal fun KiraJSCodeGenerator.emitMemberAccessExpr(memberAccessExpr: MemberAc
 
 internal fun KiraJSCodeGenerator.emitIdentifier(identifier: Identifier) {
         val name = identifier.value
+        // A name a lambda captured is the copy it captured, ahead of any field or local of the
+        // same name: the innermost capture frame shadows everything below.
+        captureFrames.lastOrNull()?.bindings?.get(name)?.let {
+            buffer.append(it)
+            return
+        }
         // Inside `recv with { ... }`, a bare field of the receiver is that field. The receiver
         // expression itself is exempt, or `items with { add(1) }` would read `items.items`.
         val withReceiver = withReceivers.lastOrNull()
@@ -284,14 +298,16 @@ internal fun KiraJSCodeGenerator.emitIdentifier(identifier: Identifier) {
             buffer.append(name)
             return
         }
-        // Inside a method body, bare field names become this.field.
+        // Inside a method body, bare field names become this.field; inside a lambda that captured
+        // the receiver, the copy it captured.
         val cls = currentMethodClass
         if (cls != null &&
             !suppressThisRewrite &&
             fieldTypes.containsKey(name) &&
             !knownValueTypes.containsKey(name)
         ) {
-            buffer.append("this.")
+            buffer.append(capturedThisName())
+            buffer.append(".")
             buffer.append(name)
             return
         }
@@ -470,6 +486,131 @@ private fun KiraJSCodeGenerator.jumpName(s: Statement): String = when (s) {
     is ReturnStatement -> "return"
     is BreakStatement -> "break"
     else -> "continue"
+}
+
+/**
+ * A lambda (design 5.6, D74). A capture-free lambda lowers to a plain block-bodied arrow; a
+ * capturing lambda lowers to an inline IIFE factory of its captures,
+ * `((__kira_capN) => (params) => { body })(valueExprs)`, the JS reading of the C++ backend's
+ * explicit capture list and the py backend's D74 factory, so each closure holds the copies C++'s
+ * `[k]`, `[c_k = k]` and `[*this]` take. Captures are by value and immutable: a capture already
+ * bound in an enclosing frame is reused as-is, and a lambda nested in one that captured the
+ * receiver reuses that receiver's copy. A struct's receiver is copied; a class's is shared. A
+ * lambda whose type the typer did not resolve is refused, never emitted as a closure of an unknown
+ * shape.
+ */
+internal fun KiraJSCodeGenerator.emitLambdaExpr(l: LambdaExpr) {
+    val program = typedProgram
+        ?: throw UnsupportedConstruct(l, "a lambda with no typed program", targetName)
+    val model = program.model
+    if (model.typeOrNull(l) !is KType.Fn) {
+        throw UnsupportedConstruct(l, "a lambda the typer did not resolve", targetName)
+    }
+    val captures = model.captures(l)
+        ?: throw UnsupportedConstruct(l, "a lambda without its captures", targetName)
+    val enclosing = captureFrames.lastOrNull()
+
+    // A capture of the receiver copies a struct's and shares a class's.
+    val owner = captures.filterIsInstance<Capture.This>().firstOrNull()?.owner
+    val copyThis = (owner as? ClassSymbol)?.kind == ClassKind.STRUCT
+
+    val frame = KiraJSCodeGenerator.CaptureFrame()
+    val capNames = mutableListOf<String>()
+    val capValues = mutableListOf<String>()
+    captures.forEach { c ->
+        when (c) {
+            is Capture.Value -> {
+                val sym = c.symbol
+                val reused = enclosing?.bindings[sym.name]
+                if (reused != null) {
+                    frame.bindings[sym.name] = reused
+                } else {
+                    if (sym !is LocalSymbol && sym !is ParamSymbol) {
+                        throw UnsupportedConstruct(l, "a capture of '${sym.name}'", targetName)
+                    }
+                    val capName = "__kira_cap${captureSerial++}"
+                    frame.bindings[sym.name] = capName
+                    capNames += capName
+                    capValues += "kira_value_copy(${sym.name})"
+                }
+            }
+            is Capture.Field -> {
+                val reused = enclosing?.bindings[c.field.name]
+                if (reused != null) {
+                    frame.bindings[c.field.name] = reused
+                } else {
+                    val capName = "__kira_cap${captureSerial++}"
+                    frame.bindings[c.field.name] = capName
+                    capNames += capName
+                    capValues += "kira_value_copy(${enclosing?.thisName ?: "this"}.${c.field.name})"
+                }
+            }
+            is Capture.This -> {
+                val outerThis = enclosing?.thisName
+                if (outerThis != null) {
+                    frame.thisName = outerThis
+                } else {
+                    val capName = "__kira_cap${captureSerial++}"
+                    frame.thisName = capName
+                    capNames += capName
+                    capValues += if (copyThis) "kira_value_copy(this)" else "this"
+                }
+            }
+        }
+    }
+
+    val def = l.def
+    val returnTypeName = typeNameOf(def.returnTypeSpecifier)
+
+    captureFrames.addLast(frame)
+    try {
+        val savedReturn = currentReturnType
+        currentReturnType = returnTypeName
+        def.parameters.forEach {
+            knownValueTypes[it.name.value] = typeNameOf(it.typeSpecifier)
+            userSymbols.add(it.name.value)
+        }
+        try {
+            if (capNames.isEmpty()) {
+                buffer.append("(")
+                emitLambdaParamList(def)
+                buffer.appendLine(") => {")
+                indentLevel++
+                def.body?.forEach { it.accept(this) }
+                indentLevel--
+                appendIndented("}")
+            } else {
+                buffer.append("((")
+                buffer.append(capNames.joinToString(", "))
+                buffer.append(") => (")
+                emitLambdaParamList(def)
+                buffer.appendLine(") => {")
+                indentLevel++
+                def.body?.forEach { it.accept(this) }
+                indentLevel--
+                appendIndented("})(")
+                buffer.append(capValues.joinToString(", "))
+                buffer.append(")")
+            }
+        } finally {
+            def.parameters.forEach { knownValueTypes.remove(it.name.value) }
+            currentReturnType = savedReturn
+        }
+    } finally {
+        captureFrames.removeLast()
+    }
+}
+
+/** A lambda's parameter list: names and defaults, types erased as everywhere else in JS. */
+private fun KiraJSCodeGenerator.emitLambdaParamList(def: FunctionDefExpr) {
+    def.parameters.forEachIndexed { i, p ->
+        if (i > 0) buffer.append(", ")
+        buffer.append(p.name.value)
+        p.defaultValue?.let { default ->
+            buffer.append(" = ")
+            default.accept(this)
+        }
+    }
 }
 
 internal fun KiraJSCodeGenerator.emitPlaceAssignmentExpr(placeAssignmentExpr: PlaceAssignmentExpr) {

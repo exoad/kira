@@ -336,6 +336,41 @@ class MinifiedCodegenTest {
     }
 
     @Test
+    fun jsGenerateRunsMinifiedLambdas() {
+        val n = node ?: return
+        withMinify {
+            val result = compile(
+                """
+                scaleBy: (k: Int32) Fx<T1<Int32>, Int32> {
+                    (x: Int32) Int32 { x * k }
+                }
+
+                main: () Void {
+                    s: Fx<T1<Int32>, Int32> { scaleBy(5) }
+                    println(s(4))
+                }
+                """,
+                "test:min.lambdas.js"
+            )
+            val file = File.createTempFile("kira-min-js-lambdas", ".js")
+            try {
+                KiraJSCodeGenerator(result.compilationUnit).generate(file.path)
+                val text = file.readText()
+                assertTrue(text.contains("__KIRA_JS_PRELUDE_END__"), text)
+                val marker = "// __KIRA_JS_PRELUDE_END__"
+                val user = text.substring(text.indexOf(marker) + marker.length)
+                assertFalse(user.contains("// module"), user)
+                assertFalse(user.contains("\n  "), user)
+                val ran = TestCompileSupport.runJS(text, n)
+                assertEquals(0, ran.exitCode, ran.stderr)
+                assertEquals("20\n", ran.stdout, ran.stderr)
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    @Test
     fun generateHonorsMinifyOff() {
         val result = compile(
                 """

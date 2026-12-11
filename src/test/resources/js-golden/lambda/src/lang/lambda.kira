@@ -1,0 +1,43 @@
+// Lambda literals on JS: a capture-free lambda is a plain arrow, a capturing lambda an IIFE
+// factory of its captures, nested lambdas capture through frames, and a struct method's lambda
+// captures the receiver by copy, so a later write is invisible to it.
+
+scaleBy: (k: Int32) Fx<T1<Int32>, Int32> {
+    (x: Int32) Int32 { x * k }
+}
+
+applyTwice: (f: Fx<T1<Int32>, Int32>, x: Int32) Int32 {
+    f(f(x))
+}
+
+adder: (k: Int32) Fx<T1<Int32>, Fx<T1<Int32>, Int32>> {
+    (x: Int32) Fx<T1<Int32>, Int32> {
+        (y: Int32) Int32 { x + y + k }
+    }
+}
+
+pub Gain: Struct {
+    pub k: Int32 { 3 }
+
+    pub twice: (x: Int32) Int32 {
+        x * k * 2
+    }
+
+    pub twicer: () Fx<T1<Int32>, Int32> {
+        (x: Int32) Int32 {
+            twice(x)
+        }
+    }
+}
+
+main: () Void {
+    s: Fx<T1<Int32>, Int32> { scaleBy(5) }
+    println(s(4))
+    println(applyTwice(scaleBy(2), 3))
+    a: Fx<T1<Int32>, Fx<T1<Int32>, Int32>> { adder(100) }
+    b: Fx<T1<Int32>, Int32> { a(10) }
+    println(b(1))
+    g: Gain { Gain { 3 } }
+    t: Fx<T1<Int32>, Int32> { g.twicer() }
+    println(t(10))
+}

@@ -10,6 +10,10 @@ import net.exoad.kira.compiler.backend.codegen.StdlibLayout
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
 import net.exoad.kira.compiler.analysis.types.Builtins
 import net.exoad.kira.compiler.analysis.types.GeneratedTuples
+import net.exoad.kira.compiler.analysis.types.TypedProgram
+import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.frontend.parser.ast.UnsupportedConstruct
 import net.exoad.kira.compiler.frontend.parser.ast.declarations.*
 import net.exoad.kira.compiler.frontend.parser.ast.elements.BinaryOp
@@ -139,6 +143,25 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     /** The receiver stack of a statement `recv with { ... }`. */
     internal val withReceivers = ArrayDeque<WithReceiver>()
     internal data class WithReceiver(val expr: Expr, val type: String?)
+    /**
+     * The capture-frame stack of the lambdas being emitted, innermost last. A lambda's frame
+     * binds each name its body reads (a captured local's Kira name) to the JavaScript name that
+     * holds the copy ([bindings]) and, when it captured the receiver, the name that holds that
+     * copy ([thisName]). `emitIdentifier`, the bare field and method rewrites and `this` consult
+     * the innermost frame first, so a capture shadows any same-named field or local.
+     */
+    internal val captureFrames = ArrayDeque<CaptureFrame>()
+    /** One lambda's capture frame: Kira name -> JavaScript capture name, and the receiver's. */
+    internal class CaptureFrame {
+        val bindings = mutableMapOf<String, String>()
+        var thisName: String? = null
+    }
+    /** The JavaScript name of the receiver a lambda body reads through: its capture, or `this`. */
+    internal fun capturedThisName(): String = captureFrames.lastOrNull()?.thisName ?: "this"
+    /** A serial for a lambda capture's temporary name. */
+    internal var captureSerial = 0
+    /** The typer's result for this emit: lambda types and captures. Null until [buildTranslationUnit] runs it. */
+    internal var typedProgram: TypedProgram? = null
     /** A serial for a stored-range loop's temporary. */
     internal var rangeSerial = 0
     /** The declared return type of the function or method being emitted, for a value-struct copy. */
@@ -272,6 +295,11 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     }
 
     override fun buildTranslationUnit(): String {
+        // A lambda lowers from the typer's capture list (design 5.6, D74), so the JS backend types
+        // the program here, the way the py and cpp backends do. Its diagnostics are not surfaced on
+        // JS yet; a lambda whose type the typer did not resolve is refused where it is written.
+        typedProgram = KiraTyper.run(compilationUnit, TyperMode.STRICT, TyperOptions(withFold = true, target = "js", lowersWith = true))
+
         // Layer 1 is the stdlib runtime, then Layer 2 is the user program. The tuple classes a program
         // names above the hand-written arities sit at the end of Layer 1, before the marker minify keeps.
         val prelude = fetchTemplateFileContents(compilationUnit.options.stdlibSources).trimEnd()
@@ -691,6 +719,9 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         userClassNames.clear()
         containerTypeArgs.clear()
         withReceivers.clear()
+        captureFrames.clear()
+        captureSerial = 0
+        typedProgram = null
         rangeSerial = 0
         currentReturnType = null
         indentLevel = 0
@@ -753,7 +784,8 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
     }
 
     override fun visitThisExpr(thisExpr: ThisExpr) {
-        buffer.append("this")
+        // Inside a lambda that captured the receiver, `this` is the copy it captured.
+        buffer.append(capturedThisName())
     }
 
     override fun visitCharLiteral(charLiteral: CharLiteral) {
@@ -766,6 +798,10 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
 
     override fun visitIfExpr(ifExpr: IfExpr) {
         emitIfExpr(ifExpr)
+    }
+
+    override fun visitLambdaExpr(lambdaExpr: LambdaExpr) {
+        emitLambdaExpr(lambdaExpr)
     }
 
     override fun visitPlaceAssignmentExpr(placeAssignmentExpr: PlaceAssignmentExpr) {
