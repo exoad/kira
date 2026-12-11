@@ -1,6 +1,11 @@
 package net.exoad.kira.compiler.backend.codegen.c
 
 import net.exoad.kira.compiler.CompilationUnit
+import net.exoad.kira.compiler.analysis.types.TypedProgram
+import net.exoad.kira.compiler.analysis.types.TypeDiagnostic
+import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
+import net.exoad.kira.compiler.analysis.types.typer.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.backend.codegen.HalfOpenSyntax
 import net.exoad.kira.compiler.backend.codegen.KiraCodeGenerator
 import net.exoad.kira.compiler.backend.codegen.MinifyLanguage
@@ -88,6 +93,15 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
      */
     internal val userSymbols = linkedSetOf<String>()
     internal val requiredIncludes = linkedSetOf<String>()
+    /** The typer's result for this emit. Null until [buildTranslationUnit] runs it. */
+    internal var typedProgram: TypedProgram? = null
+    /**
+     * The typer's findings for this emit, for the CLI to report: the C backend lowers a
+     * program that carries them, so they are rendered and the exit code stays 0, the JS
+     * backend's contract (ADR 0003) on the C target, unlike py and cpp, which fail on an
+     * ERROR. Empty before an emit.
+     */
+    internal fun typerFindings(): List<TypeDiagnostic> = typedProgram?.diagnostics.orEmpty()
     /**
      * Which function names each module's calls reach before the ambient
      * magic names (its own members, then its `use`d modules' `pub` ones).
@@ -525,6 +539,13 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     }
 
     override fun buildTranslationUnit(): String {
+        // The C backend types the program here, the way py, cpp and JS do. Its diagnostics are
+        // reported by the CLI and never fail emit (ADR 0005); a finding the C lowering cannot
+        // honour is refused where it is written.
+        typedProgram = KiraTyper.run(
+            compilationUnit, TyperMode.STRICT,
+            TyperOptions(withFold = true, target = "c", lowersWith = true),
+        )
         // Cupup-style layering: substrate first, then facade/runtime, then user.
         // Layer 0: compiler bundle (fixed-width types + named hooks)
         buffer.appendLine(fetchBundleFileContents(compilationUnit.options.stdlibSources).trimEnd())
@@ -2057,6 +2078,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         userSymbols.clear()
         requiredIncludes.clear()
         fxTypedefs.clear()
+        typedProgram = null
         knownValueTypes.clear()
         magicSelfType = null
         pendingMagicHelpers.clear()

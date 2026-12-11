@@ -273,7 +273,23 @@ fun main(args: Array<String>) {
                 CompilerTarget.C -> {
                     val out = outputPathIn(outDir, KiraCCodeGenerator.DEFAULT_OUTPUT)
                     Diagnostics.Logging.info("Kira", "Emitting C -> $out")
-                    KiraCCodeGenerator(compilationUnit).generate(out)
+                    // The C backend types every program it emits, and lowers a program that
+                    // carries the typer's findings, so they are reported here and the exit
+                    // code stays 0 (ADR 0005), unlike py and cpp, which fail on an ERROR.
+                    val generator = KiraCCodeGenerator(compilationUnit)
+                    generator.generate(out)
+                    val findings = generator.typerFindings()
+                    findings.forEach { d ->
+                        Diagnostics.Logging.warn("Kira", "\n-- Diagnostic Report: ${d.render()}")
+                    }
+                    if (findings.isNotEmpty()) {
+                        Diagnostics.Logging.info(
+                            "Kira",
+                            "** The C typer reported ${findings.size} finding${
+                                EnglishUtils.getPluralSuffix(findings.size)
+                            }; the C backend does not fail emit on them."
+                        )
+                    }
                     val cSources = project?.cSources.orEmpty()
                     val linkFlags = project?.linkFlags.orEmpty()
                     val extras = buildString {
