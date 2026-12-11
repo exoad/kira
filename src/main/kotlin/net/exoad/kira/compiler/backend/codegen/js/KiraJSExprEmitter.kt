@@ -9,7 +9,9 @@ import net.exoad.kira.compiler.backend.codegen.ModuleFunctionScopes
 import net.exoad.kira.compiler.backend.codegen.OutputMinifier
 import net.exoad.kira.compiler.backend.codegen.StdlibLayout
 import net.exoad.kira.compiler.frontend.parser.ast.RootASTNode
+import net.exoad.kira.compiler.analysis.types.ArgBinding
 import net.exoad.kira.compiler.analysis.types.Builtins
+import net.exoad.kira.compiler.analysis.types.CallKind
 import net.exoad.kira.compiler.analysis.types.Capture
 import net.exoad.kira.compiler.analysis.types.ClassKind
 import net.exoad.kira.compiler.analysis.types.ClassSymbol
@@ -105,6 +107,15 @@ internal fun KiraJSCodeGenerator.emitFunctionCallExpr(functionCallExpr: Function
         }
         guardNewCallForms(functionCallExpr)
         val nameExpr = functionCallExpr.name
+        // A call on a call (`f(1)(2)`): the callee is the inner call's result, an Fx value. The
+        // typer resolves such a call to a CallKind.FN_VALUE ResolvedCall, which lowers as the
+        // callee expression followed by its bound arguments, the py and cpp backends' shape. A
+        // call-on-call the model did not resolve (a non-Fn callee, or named arguments on an Fx
+        // value, which have no names) is refused, never the old silent `_anon`.
+        if (nameExpr is FunctionCallExpr) {
+            emitChainedCall(functionCallExpr)
+            return
+        }
         val args = boundArguments(functionCallExpr)
 
         if (nameExpr is MemberAccessExpr) {
@@ -178,6 +189,29 @@ internal fun KiraJSCodeGenerator.emitFunctionCallExpr(functionCallExpr: Function
         args.forEachIndexed { i, arg ->
             if (i > 0) buffer.append(", ")
             emitCallArgument(arg)
+        }
+        buffer.append(")")
+    }
+
+    /**
+     * A call on a call (`f(1)(2)`): the inner call is the callee, an Fx value. Lowers as the
+     * callee expression followed by the bound arguments, the py backend's `fnValueCall` shape.
+     * An argument the model did not bind as `Given` is refused, never dropped.
+     */
+    internal fun KiraJSCodeGenerator.emitChainedCall(c: FunctionCallExpr) {
+        val program = typedProgram
+            ?: throw UnsupportedConstruct(c, "a call-on-call with no typed program", targetName)
+        val rc = program.model.call(c)
+        if (rc?.kind != CallKind.FN_VALUE) {
+            throw UnsupportedConstruct(c, "a call-on-call the typer did not resolve", targetName)
+        }
+        c.name.accept(this)
+        buffer.append("(")
+        rc.args.forEachIndexed { i, a ->
+            if (i > 0) buffer.append(", ")
+            val given = a as? ArgBinding.Given
+                ?: throw UnsupportedConstruct(c, "an Fx call without its arguments", targetName)
+            emitCallArgument(given.expr)
         }
         buffer.append(")")
     }

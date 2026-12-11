@@ -37,7 +37,10 @@ are from the two backends' later work on those forms and their `c-golden` and `j
   only scalar or `Str` fields (a class- or container-typed field would be a value copy
   sharing its storage); a generic struct is monomorphized at each use, and every
   specialization is held to the same field rule. A C `Range` stores 64-bit integer ends, so
-  a floating-point range value is refused rather than truncated.
+  a floating-point range value is refused rather than truncated. A call on a call (`f(1)(2)`)
+  lowers to `_anon`, the inner call dropped, as JS's old fallback did; C never runs the typer,
+  so it cannot resolve the callee. The bug stays latent: an Fx parameter or result emits the
+  bare name `Fx`, which no C header defines, so no C program compiles that far.
 - The JS backend now lowers the same modern syntax slice as cpp and py: a ternary value,
   `this`, a char literal, a member store, a static assert, interpolation, named
   construction, `initially`, a statement `with`, a stored range, an omitted default
@@ -48,7 +51,10 @@ are from the two backends' later work on those forms and their `c-golden` and `j
   typed model's capture list: a capture-free one is a plain arrow, and a capturing one an
   inline IIFE factory of its captures, the C++ backend's explicit capture list and py's D74
   factory's shape, so each closure holds the copies taken at the capture of a struct or
-  array and shares a class's receiver. It still refuses a `try` used as a value, a
+  array and shares a class's receiver. A call on a call (`f(1)(2)`) lowers the way py and cpp
+  lower it, from the typed model's `FN_VALUE` resolution: the callee expression, then its bound
+  arguments; one the typer did not resolve, or whose arguments are not bound positionally, is
+  refused. It still refuses a `try` used as a value, a
   conformance test, a const type argument, a call-site `mut` argument, the `@_set`/`@_map`
   builders and a `with` used as a value. A JS value struct lowers to a class with a generated
   copy method; declarations, assignments, call arguments and returns copy the value, a
