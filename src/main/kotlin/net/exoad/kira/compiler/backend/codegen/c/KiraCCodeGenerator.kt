@@ -544,7 +544,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         // honour is refused where it is written.
         typedProgram = KiraTyper.run(
             compilationUnit, TyperMode.STRICT,
-            TyperOptions(withFold = true, target = "c", lowersWith = true),
+            TyperOptions.forBuild("c"),
         )
         // Cupup-style layering: substrate first, then facade/runtime, then user.
         // Layer 0: compiler bundle (fixed-width types + named hooks)

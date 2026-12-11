@@ -43,15 +43,13 @@ object LspAnalysis {
         return LspSnapshot(result, program)
     }
 
-    /** The project's own `cpp` settings, exactly as the CLI's `--dump-typed` passes them. */
-    private fun options(project: Project?): TyperOptions {
-        val cpp = project?.cpp
-        return TyperOptions(
-            freestanding = cpp?.freestanding.orEmpty(),
-            headerOnly = cpp?.headerOnly.orEmpty(),
-            namespaces = cpp?.namespaces.orEmpty(),
-        )
-    }
+    /**
+     * The one derivation (ADR 0006): the project's target and its own `cpp` settings, as
+     * the build types. The editor and the build must not type the same program differently:
+     * a pass without the target never drops `@_only`, so the editor showed declarations
+     * the build would not have.
+     */
+    private fun options(project: Project?): TyperOptions = TyperOptions.forBuild(project?.target, project?.cpp)
 
     /** The validator's diagnostics plus the typer's, deduplicated, validator findings first. */
     fun diagnostics(snapshot: LspSnapshot): List<FrontendService.Diagnostic> {

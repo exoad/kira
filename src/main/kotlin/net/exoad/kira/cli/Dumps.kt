@@ -45,11 +45,12 @@ internal object Dumps {
             "--dump-typed",
             listOf("print the typed model to stdout and stop: module symbols and typer diagnostics, then each", "expression's type and resolved facts per source file; exit 1 on a typer error"),
         ) { input ->
-            val cpp = input.project?.cpp
+            // The one derivation (ADR 0006): the project's target and cpp settings, as
+            // the build types, so the dump shows what the build sees.
             val program = KiraTyper.run(
                 input.unit,
                 TyperMode.STRICT,
-                TyperOptions(cpp?.freestanding.orEmpty(), cpp?.headerOnly.orEmpty(), cpp?.namespaces.orEmpty()),
+                TyperOptions.forBuild(input.project?.target, input.project?.cpp),
             )
             val text = StringBuilder(TypedModelDumper.dumpSymbols(program))
             for (module in program.workspaceModules) {

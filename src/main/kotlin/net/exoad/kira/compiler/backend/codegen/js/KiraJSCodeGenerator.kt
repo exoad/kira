@@ -306,7 +306,7 @@ class KiraJSCodeGenerator(override val compilationUnit: CompilationUnit) : KiraC
         // the program here, the way the py and cpp backends do. Its diagnostics are reported by the
         // CLI and never fail emit (ADR 0003); a lambda whose type the typer did not resolve is
         // refused where it is written.
-        typedProgram = KiraTyper.run(compilationUnit, TyperMode.STRICT, TyperOptions(withFold = true, target = "js", lowersWith = true))
+        typedProgram = KiraTyper.run(compilationUnit, TyperMode.STRICT, TyperOptions.forBuild("js"))
 
         // Layer 1 is the stdlib runtime, then Layer 2 is the user program. The tuple classes a program
         // names above the hand-written arities sit at the end of Layer 1, before the marker minify keeps.

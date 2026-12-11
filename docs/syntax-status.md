@@ -40,7 +40,8 @@ are from the two backends' later work on those forms and their `c-golden` and `j
   a floating-point range value is refused rather than truncated. An `Fx` value is a C
   function pointer: every signature it reaches emits one typedef, used in every position,
   and a call on a call (`f(1)(2)`) emits the inner call as the callee, so a function value
-  flows through arguments, locals and results. C never runs the typer, so a call on a
+  flows through arguments, locals and results. C now runs the typer and reports its
+  findings after a successful emit without failing it (ADR 0005); a call on a
   non-function is the C compiler's to reject, loudly, never the old silent `_anon`, and a
   named argument on a chained call is refused: an Fx value's parameters have no names.
 - The JS backend now lowers the same modern syntax slice as cpp and py: a ternary value,

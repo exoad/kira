@@ -3,6 +3,7 @@ package net.exoad.kira.compiler
 import net.exoad.kira.compiler.diagnostics.DiagnosticsException
 import net.exoad.kira.compiler.analysis.types.typer.KiraTyper
 import net.exoad.kira.compiler.analysis.types.typer.TyperMode
+import net.exoad.kira.compiler.analysis.types.typer.TyperOptions
 import net.exoad.kira.compiler.backend.codegen.cpp.CppLayout
 import net.exoad.kira.compiler.backend.codegen.cpp.CppOptions
 import net.exoad.kira.compiler.frontend.lexer.KiraLexer
@@ -251,7 +252,11 @@ object ProjectFile {
         } catch (e: IllegalArgumentException) {
             return listOf("$path: error: project.parse: ${e.message}")
         }
-        val program = KiraTyper.run(unit, TyperMode.STRICT)
+        // The one derivation (ADR 0006): the target the project file itself names, so
+        // the file is typed as the build would type it. A file too malformed to parse
+        // as a project types with no target; its findings are the parse's, not this one's.
+        val target = runCatching { parse(Files.readString(path)).target }.getOrNull()
+        val program = KiraTyper.run(unit, TyperMode.STRICT, TyperOptions.forBuild(target))
         // `file:line:col: error: code: message`, as the backends print theirs.
         return program.diagnostics.filter { it.isError && it.source === ctx }.map { d ->
             val at = d.position?.takeIf { it.lineNumber >= 0 }?.let { ":${it.lineNumber}:${it.column}" } ?: ""

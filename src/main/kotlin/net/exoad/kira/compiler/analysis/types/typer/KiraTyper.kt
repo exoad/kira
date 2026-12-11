@@ -4,6 +4,7 @@ import net.exoad.kira.compiler.analysis.types.*
 
 import net.exoad.kira.compiler.CompilationUnit
 import net.exoad.kira.compiler.SourceGlob
+import net.exoad.kira.compiler.backend.codegen.cpp.CppOptions
 
 /**
  * - [OFF]: the typer does not run (C and JS until the W2 gate): an empty program.
@@ -30,11 +31,30 @@ data class TyperOptions(
     val headerOnly: List<String> = emptyList(),
     val namespaces: Map<String, String> = emptyMap(),
     val withFold: Boolean = false,
-    /** The target being built ("py", "cpp"): `@_only` drops what it does not build (rules.only). Null keeps every declaration. */
+    /** The target being built ("c", "cpp", "js", "py"): `@_only` drops what it does not build (rules.only). Null keeps every declaration. */
     val target: String? = null,
     /** The target lowers `with` (py), so a hint that suggests it can be given. */
     val lowersWith: Boolean = false,
-)
+) {
+    companion object {
+        /**
+         * The one derivation of a type pass's options, shared by every frontend entry —
+         * the CLI backends, `ProjectFile.check`, the dumps and the language server:
+         * the project's cpp globs, the `with` hints on (every target lowers `with`),
+         * and [target] so `@_only` drops what the build does not build. A null
+         * [target] keeps every declaration: a pass with no build target. The editor
+         * and the build must not type the same program differently.
+         */
+        fun forBuild(target: String?, cpp: CppOptions? = null): TyperOptions = TyperOptions(
+            cpp?.freestanding.orEmpty(),
+            cpp?.headerOnly.orEmpty(),
+            cpp?.namespaces.orEmpty(),
+            withFold = true,
+            target = target,
+            lowersWith = true,
+        )
+    }
+}
 
 /** Phase C: types every body. W2.1 sets [KiraTyper.bodyTyper]. */
 interface BodyTyper {
