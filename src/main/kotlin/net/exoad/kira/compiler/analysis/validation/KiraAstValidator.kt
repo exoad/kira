@@ -696,14 +696,6 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
                 }
                 return
             }
-            // TODO: fix this so that it uses the current intrinsic registry to check for this
-            val hasGlobalIntrinsic = false
-//            val hasGlobalIntrinsic = try {
-//                context.astIntrinsicMarked.containsKey(classDecl) &&
-//                        context.astIntrinsicMarked[classDecl]?.contains(net.exoad.kira.core.IntrinsicRegistry.GLOBAL) == true
-//            } catch (_: UninitializedPropertyAccessException) {
-//                false
-//            }
             val symbol = SymbolEntry(
                 typeName,
                 SymbolKind.TYPE_SPECIFIER,
@@ -715,12 +707,8 @@ class KiraAstValidator(private val compilationUnit: CompilationUnit) : KiraASTVi
                 relativelyVisible = classDecl.modifiers.contains(Modifier.PUBLIC)
             )
 
-            if (hasGlobalIntrinsic) {
-                compilationUnit.symbolTable.declareGlobal(typeName, symbol)
-            } else {
-                expectTypeNotDeclaredInModule(typeName, context.astOrigins[classDecl])
-                compilationUnit.symbolTable.declare(typeName, symbol)
-            }
+            expectTypeNotDeclaredInModule(typeName, context.astOrigins[classDecl])
+            compilationUnit.symbolTable.declare(typeName, symbol)
             if (classDecl.members.isNotEmpty()) {
                 compilationUnit.symbolTable.enter(SymbolScope.Class(typeName))
                 registerGenericTypeParameters(classDecl.name)
