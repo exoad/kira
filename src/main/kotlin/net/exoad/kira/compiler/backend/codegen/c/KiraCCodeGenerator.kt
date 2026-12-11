@@ -579,6 +579,13 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
             buffer.insert(bodyStart, magicHelperPrototypes.joinToString("\n", postfix = "\n\n") + helpers)
         }
 
+        // The Fx typedefs are collected while resolving types during the walk, and
+        // must precede every use: placed here, ahead of the helpers and the user's
+        // code, and after the includes the final step prepends.
+        if (fxTypedefs.isNotEmpty()) {
+            buffer.insert(bodyStart, fxTypedefs.values.joinToString("\n", postfix = "\n\n"))
+        }
+
         if (requiredIncludes.isNotEmpty()) {
             val body = buffer.substring(bodyStart)
             val header = buildString {
@@ -707,6 +714,28 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         return base + typeArgs.joinToString(separator = "") { "_$it" }
     }
 
+    /** The typedef declarations collected for the `Fx` signatures this emit reached. */
+    internal val fxTypedefs = linkedMapOf<String, String>()
+
+    /**
+     * The C name of an `Fx<P, R>` value: a typedef per signature, emitted ahead
+     * of the program. The parameters are the tuple's element types (`T0` holds
+     * none); each is resolved like any other type, so a nested `Fx` gets its own
+     * typedef. A `mut` parameter never reaches here: the type-form guard refuses
+     * it upstream.
+     */
+    internal fun fxTypedefFor(params: Type, ret: Type): String {
+        val retC = mapTypeName(resolveKiraTypeName(ret))
+        val paramCs = params.children.map { mapTypeName(resolveKiraTypeName(it)) }
+        val key = paramCs.size.toString() + "_" + paramCs.joinToString(separator = "_") + "#" + retC
+        val name = "kira_fx_" + key.map { if (it.isLetterOrDigit()) it.toString() else "_" }.joinToString("")
+        fxTypedefs.putIfAbsent(
+            name,
+            "typedef $retC (*$name)(${paramCs.ifEmpty { listOf("void") }.joinToString(", ")});"
+        )
+        return name
+    }
+
     internal fun baseTypeNameOf(type: Type): String {
         // Every lowering of a type passes through here, so this is where a
         // form this backend cannot lower is refused.
@@ -726,6 +755,12 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
     internal fun resolveKiraTypeName(type: Type): String {
         val base = baseTypeNameOf(type)
         val resolvedBase = typeSubst[base] ?: base
+        // An Fx value (`Fx<P, R>`) is a C function pointer: every signature gets
+        // one typedef, used in every position (parameter, local, return), where
+        // a bare `R (*)(P)` declarator would not fit.
+        if (base == "Fx" && type.children.size == 2) {
+            return fxTypedefFor(type.children[0], type.children[1])
+        }
         if (type.children.isEmpty()) {
             return resolvedBase
         }
@@ -2021,6 +2056,7 @@ class KiraCCodeGenerator(override val compilationUnit: CompilationUnit) : KiraCo
         buffer.clear()
         userSymbols.clear()
         requiredIncludes.clear()
+        fxTypedefs.clear()
         knownValueTypes.clear()
         magicSelfType = null
         pendingMagicHelpers.clear()

@@ -37,10 +37,12 @@ are from the two backends' later work on those forms and their `c-golden` and `j
   only scalar or `Str` fields (a class- or container-typed field would be a value copy
   sharing its storage); a generic struct is monomorphized at each use, and every
   specialization is held to the same field rule. A C `Range` stores 64-bit integer ends, so
-  a floating-point range value is refused rather than truncated. A call on a call (`f(1)(2)`)
-  lowers to `_anon`, the inner call dropped, as JS's old fallback did; C never runs the typer,
-  so it cannot resolve the callee. The bug stays latent: an Fx parameter or result emits the
-  bare name `Fx`, which no C header defines, so no C program compiles that far.
+  a floating-point range value is refused rather than truncated. An `Fx` value is a C
+  function pointer: every signature it reaches emits one typedef, used in every position,
+  and a call on a call (`f(1)(2)`) emits the inner call as the callee, so a function value
+  flows through arguments, locals and results. C never runs the typer, so a call on a
+  non-function is the C compiler's to reject, loudly, never the old silent `_anon`, and a
+  named argument on a chained call is refused: an Fx value's parameters have no names.
 - The JS backend now lowers the same modern syntax slice as cpp and py: a ternary value,
   `this`, a char literal, a member store, a static assert, interpolation, named
   construction, `initially`, a statement `with`, a stored range, an omitted default

@@ -94,6 +94,31 @@ internal fun KiraCCodeGenerator.emitFunctionCallExpr(functionCallExpr: FunctionC
             emitMethodCall(functionCallExpr, MemberAccessExpr(withReceiver.expr, nameExpr))
             return
         }
+        // A call on a call (`f(1)(2)`): the callee is the inner call's result, an
+        // Fx value — in C a function pointer. Emit the inner call as the callee,
+        // then the arguments. C has no typer here, so a call the program cannot
+        // mean (on a non-function) is the C compiler's to reject, never the old
+        // silent `_anon`. An Fx value's parameters have no names, so named
+        // arguments are refused rather than bound by guesswork.
+        if (nameExpr is FunctionCallExpr) {
+            if (functionCallExpr.namedParameters.isNotEmpty()) {
+                throw UnsupportedConstruct(
+                    functionCallExpr,
+                    "a named argument on a call-on-call (an Fx value's parameters have no names)",
+                    targetName,
+                )
+            }
+            buffer.append("(")
+            nameExpr.accept(this)
+            buffer.append(")")
+            buffer.append("(")
+            functionCallExpr.positionalParameters.forEachIndexed { index, arg ->
+                if (index > 0) buffer.append(", ")
+                arg.value.accept(this)
+            }
+            buffer.append(")")
+            return
+        }
         if (isPrintLike(rawName)) {
             emitPrintCall(rawName, boundArguments(functionCallExpr, rawName, null))
             return
@@ -442,7 +467,17 @@ internal fun KiraCCodeGenerator.emitIdentifier(identifier: Identifier) {
             buffer.append(cName(name))
             return
         }
-        buffer.append(cName(name))
+        // A bare name that is a user function of the caller's scope is that
+        // function's C name, even when a libc symbol of the same spelling
+        // exists: passing `floor` as an Fx value must reach the program's
+        // function, not libc's. The call path resolves a name the same way.
+        buffer.append(
+            if (name in cReservedFunctionNames && functionScopes.resolves(callerModuleUri, name)) {
+                userFunctionCName(name)
+            } else {
+                cName(name)
+            }
+        )
     }
 
 internal fun KiraCCodeGenerator.emitRangeExpr(rangeExpr: RangeExpr) {
